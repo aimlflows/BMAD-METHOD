@@ -1,0 +1,41 @@
+name: process-improvements
+description: Process IMPROVEMENTS.md backlog and delegate to agents
+agent: pp-orchestrator
+module: kpp
+
+steps:
+  - name: read-backlog
+    description: Read IMPROVEMENTS.md for pending items
+    action: |
+      Read the improvements backlog file. Identify all pending items
+      with their priority levels.
+
+  - name: prioritize
+    description: Order items by priority
+    action: |
+      Sort by priority: Critical > High > Medium > Low.
+      Within same priority, order by dependencies.
+
+  - name: delegate
+    description: Assign each item to the appropriate agent
+    action: |
+      Use delegation matrix:
+      - Schema/Entity changes → pp-architect
+      - Requirements/Documentation → pp-analyst
+      - Implementation → pp-developer
+      - Testing/Validation → pp-qa
+      - Sprint tracking → pp-scrum-master
+
+      Format each delegation:
+      ```
+      Delegating to [agent-name]:
+      Task: [description]
+      Priority: [level]
+      Context: [relevant files]
+      Expected Output: [deliverable]
+      ```
+
+  - name: update-status
+    description: Update backlog status after processing
+    action: |
+      Mark processed items with their delegation status in IMPROVEMENTS.md.

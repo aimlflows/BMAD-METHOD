@@ -1,0 +1,67 @@
+name: schema-validate
+description: Compare Dataverse entity metadata against source schemas
+agent: pp-qa
+module: kpp
+
+steps:
+  - name: read-source-schema
+    description: Read the source schema to validate against
+    action: |
+      Read the source schema files that define expected entity structure.
+
+  - name: query-dataverse-metadata
+    description: Query Dataverse for actual entity metadata
+    action: |
+      Query entity metadata via Web API:
+      ```bash
+      # Check entity exists
+      GET /api/data/v9.2/EntityDefinitions?$filter=LogicalName eq '{entity_name}'
+
+      # Get all attributes
+      GET /api/data/v9.2/EntityDefinitions(LogicalName='{entity_name}')/Attributes?$select=LogicalName,AttributeType
+      ```
+
+  - name: compare-fields
+    description: Field-by-field comparison
+    action: |
+      Compare each source schema field against Dataverse metadata:
+      - Field exists in Dataverse? (PASS/MISSING)
+      - Type matches expected? (MATCH/MISMATCH)
+      - Required fields all present? (PASS/FAIL)
+      - Extra fields in Dataverse? (INFO)
+
+  - name: test-relationships
+    description: Verify entity relationships work
+    action: |
+      Test relationships via $expand queries:
+      ```bash
+      GET /api/data/v9.2/{parent_entity}(guid)?$expand={relationship_name}
+      ```
+      Verify related records are returned correctly.
+
+  - name: produce-validation-report
+    description: Output the validation report
+    output: "{planning_artifacts}/validation-{entity_name}-{date}.md"
+    template: |
+      # Schema Validation: {entity_display_name}
+
+      ## Summary
+      - Schema Source: {source_file}
+      - Entity: {entity_name}
+      - Status: PASS/FAIL
+
+      ## Field Comparison
+      | Schema Field | Dataverse Field | Type | Status |
+      |--------------|-----------------|------|--------|
+
+      ## Missing Fields
+      - [list]
+
+      ## Extra Fields
+      - [list]
+
+      ## Relationship Tests
+      | Relationship | Query | Status |
+      |-------------|-------|--------|
+
+      ## Overall Status: PASS/FAIL

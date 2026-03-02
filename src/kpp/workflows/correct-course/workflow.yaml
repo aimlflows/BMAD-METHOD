@@ -1,0 +1,45 @@
+name: correct-course
+description: Course correction when entity design or architecture needs significant changes
+agent: pp-architect
+module: kpp
+
+steps:
+  - name: assess-situation
+    description: Understand what changed and why correction is needed
+    action: |
+      Identify the trigger for course correction:
+      - New requirements discovered
+      - Entity design doesn't match actual Dataverse behavior
+      - Performance or security concerns
+      - Integration conflicts
+
+  - name: analyze-impact
+    description: Determine the blast radius of the change
+    action: |
+      Assess impact on:
+      - Existing entities and relationships
+      - Deployed data (records that may need migration)
+      - Dependent workflows and solutions
+      - Sprint timeline
+
+  - name: propose-correction
+    description: Design the correction approach
+    output: "{planning_artifacts}/course-correction-{date}.md"
+    template: |
+      # Course Correction Proposal
+
+      ## Trigger
+      [What changed]
+
+      ## Impact Assessment
+      | Component | Impact | Severity |
+      |-----------|--------|----------|
+
+      ## Proposed Changes
+      [Detailed changes]
+
+      ## Migration Plan
+      [If data migration needed]
+
+      ## Timeline Impact
+      [Sprint/schedule changes]

@@ -1,5 +1,7 @@
 # BMAD Integration with KYROS
 
+**BMAD Version:** 6.0.3 (upgraded 2026-02-26 from v6.0.0-Beta.4)
+
 This directory contains the BMAD-METHOD repository, integrated with KYROS for AI-driven development workflows.
 
 ## How It Works
@@ -10,12 +12,12 @@ This directory contains the BMAD-METHOD repository, integrated with KYROS for AI
 │                                                                              │
 │  ┌─────────────────────────────────────────────────────────────────────────┐ │
 │  │  agent_loader.py                                                        │ │
-│  │    ↓ reads on startup                                                   │ │
-│  │  /app/bmad/src/bmm/agents/*.agent.yaml                                  │ │
+│  │    ↓ scans on startup                                                   │ │
+│  │  /app/bmad/src/*/agents/*.agent.yaml  (ALL modules)                     │ │
 │  │    ↓ parses into                                                        │ │
-│  │  KioAgent objects (persona, role, principles, critical_actions)         │ │
+│  │  KioAgent objects (persona, role, principles, module, critical_actions) │ │
 │  │    ↓ used by                                                            │ │
-│  │  kio_invoke_agent(), kio_orchestrate()                                  │ │
+│  │  kio_invoke_agent(), kio_orchestrate(), kio_list_agents()               │ │
 │  └─────────────────────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────────┘
                                ↑
@@ -23,18 +25,39 @@ This directory contains the BMAD-METHOD repository, integrated with KYROS for AI
                     ./bmad:/app/bmad:ro
 ```
 
+## Installed Modules
+
+| Module | Code | Description | Agents |
+|--------|------|-------------|--------|
+| **BMM** | bmm | Core SDLC (Build More Method) | analyst, architect, dev, pm, sm, qa, ux-designer, solo-dev |
+| **KPP** | kpp | KYROS Power Platform | pp-analyst, pp-architect, pp-developer, pp-qa, pp-scrum-master, pp-orchestrator |
+| **GDS** | gds | Game Dev Studio | game-architect, game-designer, game-dev, game-qa, game-scrum-master, game-solo-dev |
+| **TEA** | tea | Test Architect | tea (specialist) |
+| **CIS** | cis | CI/CD & Infrastructure | 12 CI/CD agents |
+| **BMB** | bmb | BMad Builder (meta-tool) | bmb (module creation workflows) |
+| **KYROS** | kyros | KYROS-specific | kio-orchestrator, kio-consultant |
+
 ## Editing Agents
 
 ### Option 1: Edit Files (Recommended for version control)
 
-1. Edit YAML files in `bmad/src/bmm/agents/`:
+1. Edit YAML files in `bmad/src/{module}/agents/`:
    ```
-   analyst.agent.yaml    → kio-analyst
-   architect.agent.yaml  → kio-architect
-   dev.agent.yaml        → kio-dev
-   pm.agent.yaml         → kio-pm
-   sm.agent.yaml         → kio-sm
-   quinn.agent.yaml      → kio-qa
+   # BMM (Core SDLC)
+   bmad/src/bmm/agents/analyst.agent.yaml    → kio-analyst
+   bmad/src/bmm/agents/architect.agent.yaml  → kio-architect
+   bmad/src/bmm/agents/dev.agent.yaml        → kio-dev
+   bmad/src/bmm/agents/pm.agent.yaml         → kio-pm
+   bmad/src/bmm/agents/sm.agent.yaml         → kio-sm
+   bmad/src/bmm/agents/qa.agent.yaml         → kio-qa
+
+   # KPP (Power Platform)
+   bmad/src/kpp/agents/pp-analyst.agent.yaml      → kio-pp-analyst
+   bmad/src/kpp/agents/pp-architect.agent.yaml     → kio-pp-architect
+   bmad/src/kpp/agents/pp-developer.agent.yaml     → kio-pp-developer
+   bmad/src/kpp/agents/pp-qa.agent.yaml            → kio-pp-qa
+   bmad/src/kpp/agents/pp-scrum-master.agent.yaml  → kio-pp-scrum-master
+   bmad/src/kpp/agents/pp-orchestrator.agent.yaml  → kio-pp-orchestrator
    ```
 
 2. Restart the container:
@@ -99,17 +122,23 @@ agent:
 ## Example Usage (via Claude Code MCP)
 
 ```
-# List available agents
+# List all agents (shows module in brackets)
 kio_list_agents()
+# → kio-analyst: 📊 Mary - Business Analyst [bmm]
+# → kio-pp-developer: ⚡ Platform Runner - Power Platform Developer [kpp]
+# → ...
 
-# Invoke specific agent
+# Invoke BMM agent
 kio_invoke_agent("kio-analyst", "Analyze requirements for user login feature")
 
-# Multi-agent orchestration
-kio_orchestrate("Build user authentication", project_id="my-project")
+# Invoke KPP agent
+kio_invoke_agent("kio-pp-developer", "Create a Dataverse entity for tracking projects")
 
-# Custom agent selection
-kio_orchestrate("Design API", agents=["kio-architect", "kio-dev"])
+# Multi-agent orchestration (cross-module!)
+kio_orchestrate("Design API", agents=["kio-architect", "kio-pp-architect"])
+
+# Power Platform team orchestration
+kio_orchestrate("Build SDLC Security Portal", agents=["kio-pp-analyst", "kio-pp-architect", "kio-pp-developer", "kio-pp-qa"])
 ```
 
 ## LLM Configuration
@@ -140,8 +169,9 @@ The agents use whatever LLM is configured via `LLM_PROVIDER`:
 # Check container logs
 docker compose logs kyros-mcp | grep -i "agent"
 
-# Verify mount
+# Verify mount - check all modules
 docker exec kyros-mcp ls -la /app/bmad/src/bmm/agents/
+docker exec kyros-mcp ls -la /app/bmad/src/kpp/agents/
 ```
 
 ### Changes not reflected

@@ -1,0 +1,45 @@
+name: api-test
+description: Test Web API CRUD operations and relationship queries
+agent: pp-qa
+module: kpp
+
+steps:
+  - name: verify-token
+    description: Ensure authentication is active
+    action: |
+      Verify $DATAVERSE_TOKEN is set and valid (test with a simple GET request).
+
+  - name: test-crud
+    description: Test Create, Read, Update, Delete operations
+    action: |
+      For each target entity:
+      - POST a test record → verify 201 Created + GUID returned
+      - GET the record by GUID → verify fields match
+      - PATCH the record → verify 204 No Content
+      - GET again → verify update applied
+      - DELETE the record → verify 204 No Content
+      - GET again → verify 404 Not Found
+
+  - name: test-relationships
+    description: Test relationship queries
+    action: |
+      For parent entities with children:
+      - Create parent record
+      - Create child record with @odata.bind to parent
+      - GET parent with $expand → verify child appears
+      - Test cascade delete if applicable
+
+  - name: test-metadata
+    description: Test metadata discovery endpoints
+    action: |
+      Verify entity metadata is discoverable:
+      - EntityDefinitions query returns entity
+      - Attributes query returns expected fields
+      - EntitySetName matches logical name
+
+  - name: produce-test-report
+    description: Output test results
+    action: |
+      Report all test results in PASS/FAIL format:
+      | Test | Entity | Operation | Expected | Actual | Status |
+      |------|--------|-----------|----------|--------|--------|

@@ -1,0 +1,41 @@
+name: retrospective
+description: Facilitate sprint retrospective for continuous improvement
+agent: pp-scrum-master
+module: kpp
+
+steps:
+  - name: review-sprint
+    description: Review what happened during the sprint
+    action: |
+      Gather sprint data: completed tasks, missed targets, blockers encountered,
+      and any process issues.
+
+  - name: facilitate-discussion
+    description: Guide retrospective discussion
+    action: |
+      Facilitate discussion around:
+      - What went well?
+      - What could be improved?
+      - What should we start/stop/continue?
+      - Were the 10-attempt rule and documentation practices followed?
+
+  - name: capture-actions
+    description: Document improvement actions
+    output: "{implementation_artifacts}/retrospective-sprint-{sprint_number}.md"
+    template: |
+      # Sprint {sprint_number} Retrospective
+
+      ## What Went Well
+      - [items]
+
+      ## What To Improve
+      - [items]
+
+      ## Action Items
+      | Action | Owner | Due |
+      |--------|-------|-----|
+
+      ## Process Metrics
+      - Tasks completed: X/Y
+      - Blockers encountered: Z
+      - 10-attempt escalations: N

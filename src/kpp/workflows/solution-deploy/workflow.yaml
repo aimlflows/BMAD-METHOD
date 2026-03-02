@@ -1,0 +1,42 @@
+name: solution-deploy
+description: PAC CLI solution export/import/pack/unpack lifecycle
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-auth
+    description: Verify PAC CLI authentication
+    action: |
+      Verify PAC CLI is authenticated to the target environment:
+      ```powershell
+      pac auth list
+      pac org who
+      ```
+      If not authenticated, create auth profile:
+      ```powershell
+      pac auth create --environment {dataverse_url}
+      ```
+
+  - name: select-action
+    description: Determine the deployment action
+    action: |
+      Ask the user which action to perform:
+      - **pack** — Pack solution from source folder to .zip
+      - **import** — Import .zip solution to environment
+      - **export** — Export solution from environment to .zip
+      - **full** — Export → Unpack → Git commit cycle
+
+  - name: execute-action
+    description: Execute the selected PAC CLI action
+    action: |
+      Execute the selected action using PAC CLI patterns from data/pac-cli-reference.md.
+      Report results including success/failure status, file sizes, and any warnings.
+
+  - name: verify-result
+    description: Verify the deployment result
+    action: |
+      After execution, verify:
+      - Pack: Output .zip exists and has reasonable size
+      - Import: Solution appears in `pac solution list`
+      - Export: .zip file created in export directory
+      - Full: Git status shows unpacked changes

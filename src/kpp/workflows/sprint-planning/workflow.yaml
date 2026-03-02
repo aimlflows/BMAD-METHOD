@@ -1,0 +1,29 @@
+name: sprint-planning
+description: Plan sprint with POC assignments and goals
+agent: pp-scrum-master
+module: kpp
+
+steps:
+  - name: review-backlog
+    description: Review pending work and backlog items
+    action: |
+      Read MVP plan and improvements backlog to identify candidates for the sprint.
+
+  - name: prioritize-items
+    description: Prioritize sprint items by impact and dependencies
+    action: |
+      Order items by: Critical dependencies first, then high-value features,
+      then nice-to-haves. Consider entity creation order (parents before children).
+
+  - name: assign-to-agents
+    description: Assign sprint items to appropriate agents
+    action: |
+      Use delegation matrix:
+      - Entity design → pp-architect
+      - Schema mapping → pp-analyst
+      - Implementation → pp-developer
+      - Validation → pp-qa
+
+  - name: produce-sprint-plan
+    description: Output sprint plan
+    output: "{implementation_artifacts}/sprint-{sprint_number}-plan.md"

@@ -1,0 +1,53 @@
+name: schema-mapping
+description: Map source JSON schemas to Dataverse entity specifications
+agent: pp-analyst
+module: kpp
+
+steps:
+  - name: read-source-schemas
+    description: Read and analyze source JSON schema files
+    action: |
+      Read the source schema files to understand the data model.
+      Identify all entities, fields, types, and relationships defined in the schemas.
+
+  - name: map-to-dataverse
+    description: Map each schema entity to a Dataverse entity specification
+    action: |
+      For each source entity, create a Dataverse entity mapping:
+      - Logical name ({publisher_prefix}_ + lowercase)
+      - Display name (Title Case)
+      - Fields with types mapped to Dataverse attribute types
+      - Required vs optional fields
+      - Relationships to other entities
+
+  - name: gap-analysis
+    description: Identify gaps between source schema and proposed Dataverse design
+    action: |
+      Compare source schema against proposed Dataverse entities:
+      - Missing fields (source has, Dataverse doesn't)
+      - Type mismatches (e.g., array → multiline text or related entity)
+      - Missing relationships
+      - Unmapped choice/enum values
+
+  - name: produce-mapping-document
+    description: Output the complete schema mapping document
+    output: "{planning_artifacts}/schema-mapping-{date}.md"
+    template: |
+      # Schema Mapping: {project_name}
+
+      ## Source: {source_file}
+      ## Target: Dataverse ({publisher_prefix}_ entities)
+
+      ### Entity Mappings
+      | Source Entity | Dataverse Entity | Status |
+      |--------------|------------------|--------|
+
+      ### Field Mappings (per entity)
+      | Source Field | Dataverse Field | Source Type | Dataverse Type | Required | Notes |
+      |-------------|-----------------|-------------|----------------|----------|-------|
+
+      ### Gaps Identified
+      - [gap descriptions]
+
+      ### Recommendations
+      - [recommendations]

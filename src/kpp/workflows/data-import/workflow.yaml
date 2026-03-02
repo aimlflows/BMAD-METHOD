@@ -1,0 +1,43 @@
+name: data-import
+description: Import JSON data records into Dataverse via Web API
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-token
+    description: Ensure Dataverse token is available
+    action: |
+      Check if $DATAVERSE_TOKEN is set. If not, acquire:
+      ```powershell
+      $env:DATAVERSE_TOKEN = (az account get-access-token --resource {dataverse_url}/ --query accessToken -o tsv)
+      ```
+
+  - name: read-source-data
+    description: Read and validate the source JSON file
+    action: |
+      Read the JSON file and validate:
+      - File exists and is valid JSON
+      - Contains expected structure (records array or object)
+      - Required fields are present per entity mapping
+
+  - name: import-records
+    description: POST each record to Dataverse via Web API
+    action: |
+      For each record in the source data:
+      ```bash
+      curl -X POST "{dataverse_url}/api/data/v9.2/{entity_set}" \
+        -H "Authorization: Bearer $DATAVERSE_TOKEN" \
+        -H "Content-Type: application/json" \
+        -H "Prefer: return=representation" \
+        -d '{record_json}'
+      ```
+      Handle errors: 401 → refresh token, 400 → check field names, 409 → record exists
+
+  - name: report-results
+    description: Report import success/failure counts
+    action: |
+      Report:
+      - Total records attempted
+      - Successful imports (201 Created)
+      - Failed imports with error details
+      - Records that need manual review

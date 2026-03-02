@@ -1,0 +1,65 @@
+name: entity-design
+description: Design Dataverse entities with fields, relationships, and choice fields
+agent: pp-architect
+module: kpp
+
+steps:
+  - name: review-requirements
+    description: Read schema mapping or requirements document
+    action: |
+      Review the schema mapping document or source requirements.
+      Understand the entity hierarchy, field requirements, and relationship needs.
+
+  - name: design-entity-metadata
+    description: Define entity metadata following Dataverse conventions
+    action: |
+      For each entity, specify:
+      - Logical Name: {publisher_prefix}_ + lowercase
+      - Display Name: Title Case
+      - Schema Name: {publisher_prefix}_ + PascalCase
+      - Entity Set Name: Same as logical name (NO pluralization)
+      - Primary Name Attribute: {publisher_prefix}_name
+      - Ownership Type: UserOwned
+
+  - name: design-fields
+    description: Define all fields with types and constraints
+    action: |
+      For each field, specify:
+      - Logical name, display name, schema name
+      - Attribute type (String, Integer, DateTime, Lookup, Choice, etc.)
+      - Required level (Required, Recommended, Optional)
+      - Max length (for strings)
+      - Choice field values with option set prefix
+
+  - name: design-relationships
+    description: Define entity relationships and cascade behaviors
+    action: |
+      For each relationship:
+      - Type: 1:N, N:1, or N:N
+      - Parent and child entities
+      - Cascade behavior (Delete, Assign, Share, Reparent)
+      - Lookup field naming
+
+  - name: produce-entity-design
+    description: Output the complete entity design document
+    output: "{planning_artifacts}/entity-design-{entity_name}-{date}.md"
+    template: |
+      # Entity Design: {entity_display_name}
+
+      ## Metadata
+      - Logical Name: {publisher_prefix}_{entity_name}
+      - Display Name: {entity_display_name}
+      - Primary Field: {publisher_prefix}_name
+      - Ownership: UserOwned
+
+      ## Fields
+      | Field | Logical Name | Type | Required | Description |
+      |-------|-------------|------|----------|-------------|
+
+      ## Relationships
+      | Related Entity | Type | Cascade | Lookup Field |
+      |----------------|------|---------|-------------|
+
+      ## Choice Fields
+      | Field | Option Set Values |
+      |-------|-------------------|

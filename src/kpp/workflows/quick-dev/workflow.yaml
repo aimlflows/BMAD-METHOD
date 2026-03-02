@@ -1,0 +1,23 @@
+name: quick-dev
+description: Quick one-off implementation task without full workflow ceremony
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: understand-task
+    description: Understand what needs to be done
+    action: |
+      Clarify the task scope. This is for quick, well-defined tasks
+      that don't need full sprint ceremony.
+
+  - name: implement
+    description: Implement the task directly
+    action: |
+      Execute the task using appropriate tools (Web API, PAC CLI, scripts).
+      Follow Power Platform conventions and token management rules.
+
+  - name: verify
+    description: Quick verification that it works
+    action: |
+      Verify the result meets expectations. Document if it reveals
+      a pattern worth adding to project knowledge.

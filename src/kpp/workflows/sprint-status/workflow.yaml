@@ -1,0 +1,54 @@
+name: sprint-status
+description: Report sprint progress, pending work, and blockers
+agent: pp-scrum-master
+module: kpp
+
+steps:
+  - name: read-status-files
+    description: Read MVP plan and sprint tracking files
+    action: |
+      Read project status files to gather current state:
+      - MVP plan or sprint status file
+      - IMPROVEMENTS.md backlog
+      - Any blocker documentation
+
+  - name: calculate-progress
+    description: Calculate completion metrics
+    action: |
+      Calculate:
+      - Total POCs/tasks vs completed
+      - Current sprint completion %
+      - Velocity (tasks per sprint)
+      - Estimated remaining effort
+
+  - name: identify-blockers
+    description: Surface any active blockers
+    action: |
+      For each blocker:
+      - Description
+      - Severity (Critical/High/Medium/Low)
+      - Assigned to (which agent/role)
+      - Recommended action
+
+  - name: produce-status-report
+    description: Output sprint status report
+    action: |
+      ## Sprint Status Report
+
+      ### Overall Progress
+      - Completed: XX/YY tasks
+      - Current Phase: [phase name]
+      - Current Sprint: [sprint name]
+
+      ### Deployed Components
+      - Entities: [list]
+      - Solutions: [list]
+
+      ### Pending Work
+      - [ ] [next task]
+
+      ### Blockers
+      - [blocker or "None"]
+
+      ### Next Actions
+      - [recommended next steps]

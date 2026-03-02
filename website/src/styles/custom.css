@@ -17,12 +17,12 @@
   --sl-nav-height: 6.25rem; /* Base nav height (~3.5rem) + banner height (2.75rem) */
 
   /* Full-width content - override Starlight's default 45rem/67.5rem */
-  --sl-content-width: 100%;
+  --sl-content-width: 65rem;
 
   /* Primary accent colors - purple to match Docusaurus */
   --sl-color-accent-low: #e0e0ff;
-  --sl-color-accent: #8C8CFF;
-  --sl-color-accent-high: #4141FF;
+  --sl-color-accent: #5E5ED0;
+  --sl-color-accent-high: #3333CC;
 
   /* Text colors */
   --sl-color-white: #1e293b;
@@ -41,7 +41,7 @@
   --sl-line-height: 1.7;
 
   /* Code highlighting */
-  --sl-color-bg-inline-code: rgba(140, 140, 255, 0.1);
+  --sl-color-bg-inline-code: rgba(94, 94, 208, 0.1);
 }
 
 /* ============================================
@@ -49,7 +49,7 @@
    ============================================ */
 :root[data-theme='dark'] {
   /* Full-width content - override Starlight's default */
-  --sl-content-width: 100%;
+  --sl-content-width: 65rem;
 
   /* Primary accent colors - purple to match Docusaurus */
   --sl-color-accent-low: #2a2a5a;
@@ -138,7 +138,7 @@
 
 /* Active state - thin left accent bar */
 .sidebar-content a[aria-current='page'] {
-  background-color: rgba(140, 140, 255, 0.08);
+  background-color: rgba(94, 94, 208, 0.08);
   color: var(--sl-color-accent);
   border-left-color: var(--sl-color-accent);
   font-weight: 600;
@@ -281,7 +281,7 @@ header.header .header.sl-flex {
 .card:hover {
   transform: translateY(-3px);
   border-color: var(--sl-color-accent);
-  box-shadow: 0 8px 24px rgba(140, 140, 255, 0.15);
+  box-shadow: 0 8px 24px rgba(94, 94, 208, 0.15);
 }
 
 :root[data-theme='dark'] .card {
@@ -339,9 +339,24 @@ button:hover {
    MISC ENHANCEMENTS
    ============================================ */
 
-/* Smooth scrolling */
+/* Prevent horizontal scrollbar from full-viewport-width breakout elements (e.g. iframe) */
 html {
-  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+/* Smooth scrolling */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Disable hover animations for users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .card:hover,
+  .sl-link-card:hover {
+    transform: none;
+  }
 }
 
 /* Better link underlines */
@@ -371,7 +386,7 @@ table {
 /* Blockquotes */
 blockquote {
   border-left-color: var(--sl-color-accent);
-  background-color: rgba(140, 140, 255, 0.05);
+  background-color: rgba(94, 94, 208, 0.05);
   border-radius: 0 8px 8px 0;
   padding: 1rem 1.25rem;
 }
@@ -395,7 +410,7 @@ blockquote {
 }
 
 .starlight-aside--tip .starlight-aside__title {
-  color: #059669;
+  color: #047857;
 }
 
 :root[data-theme='dark'] .starlight-aside--tip {
@@ -408,11 +423,11 @@ blockquote {
 
 /* Note aside */
 .starlight-aside--note {
-  background-color: rgba(140, 140, 255, 0.08);
+  background-color: rgba(94, 94, 208, 0.08);
 }
 
 .starlight-aside--note .starlight-aside__title {
-  color: #8C8CFF;
+  color: #5C5CCC;
 }
 
 :root[data-theme='dark'] .starlight-aside--note {
@@ -429,7 +444,7 @@ blockquote {
 }
 
 .starlight-aside--caution .starlight-aside__title {
-  color: #d97706;
+  color: #a14908;
 }
 
 :root[data-theme='dark'] .starlight-aside--caution {
@@ -446,7 +461,7 @@ blockquote {
 }
 
 .starlight-aside--danger .starlight-aside__title {
-  color: #dc2626;
+  color: #be1c1c;
 }
 
 :root[data-theme='dark'] .starlight-aside--danger {
@@ -464,16 +479,10 @@ blockquote {
 }
 
 /* ============================================
-   FOOTER - Minimal styling
+   FOOTER - No custom styling needed
+   The only <footer> in Starlight is the content footer
+   (meta/pagination), which should stay transparent.
    ============================================ */
-footer {
-  background-color: var(--sl-color-black);
-  border-top: 1px solid var(--sl-color-hairline);
-}
-
-:root[data-theme='dark'] footer {
-  background-color: #020617;
-}
 
 /* ============================================
    RESPONSIVE ADJUSTMENTS
@@ -496,5 +505,301 @@ footer {
   header.header .header.sl-flex {
     padding-left: 1rem;
     padding-right: 3rem;
+  }
+}
+
+/* ============================================
+   ROADMAP STYLES
+   ============================================ */
+.roadmap-container {
+  --color-planned: #6366f1;
+  --color-in-progress: #10b981;
+  --color-exploring: #f59e0b;
+  --color-bg-card: rgba(255, 255, 255, 0.03);
+  --color-border: rgba(255, 255, 255, 0.1);
+}
+
+.dark .roadmap-container {
+  --color-bg-card: rgba(255, 255, 255, 0.03);
+  --color-border: rgba(255, 255, 255, 0.1);
+}
+
+.light .roadmap-container {
+  --color-bg-card: rgba(0, 0, 0, 0.02);
+  --color-border: rgba(0, 0, 0, 0.1);
+}
+
+.roadmap-legend {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 2rem 0;
+  padding: 1rem 1.5rem;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.legend-dot.planned { background: var(--color-planned); }
+.legend-dot.in-progress { background: var(--color-in-progress); }
+.legend-dot.exploring { background: var(--color-exploring); }
+
+.roadmap-timeline {
+  position: relative;
+  max-width: 1000px;
+  margin: 3rem auto;
+  padding: 0 1rem;
+}
+
+.roadmap-timeline::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(to bottom, var(--color-in-progress), var(--color-planned), var(--color-exploring));
+  transform: translateX(-50%);
+  border-radius: 3px;
+}
+
+.roadmap-item {
+  position: relative;
+  margin-bottom: 3rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+
+.roadmap-item:nth-child(odd) .roadmap-card {
+  grid-column: 1;
+}
+
+.roadmap-item:nth-child(even) .roadmap-card {
+  grid-column: 3;
+}
+
+.roadmap-marker {
+  grid-column: 2;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 4px solid var(--starlight-canvas-bg);
+  background: var(--color-in-progress);
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 4px var(--color-border);
+}
+
+.roadmap-item.in-progress .roadmap-marker { background: var(--color-in-progress); }
+.roadmap-item.planned .roadmap-marker { background: var(--color-planned); }
+.roadmap-item.exploring .roadmap-marker { background: var(--color-exploring); }
+
+.roadmap-item:nth-child(odd) .roadmap-content {
+  grid-column: 1;
+  text-align: right;
+}
+
+.roadmap-item:nth-child(even) .roadmap-content {
+  grid-column: 3;
+  text-align: left;
+}
+
+.roadmap-card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 1.5rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.roadmap-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+  border-color: var(--color-in-progress);
+}
+
+.roadmap-card.planned:hover { border-color: var(--color-planned); }
+.roadmap-card.exploring:hover { border-color: var(--color-exploring); }
+
+.roadmap-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.roadmap-item:nth-child(odd) .roadmap-header {
+  flex-direction: row-reverse;
+}
+
+.roadmap-badge {
+  padding: 0.25rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.roadmap-badge.in-progress {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+.roadmap-badge.planned {
+  background: rgba(99, 102, 241, 0.15);
+  color: #6366f1;
+}
+
+.roadmap-badge.exploring {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
+
+.roadmap-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.roadmap-description {
+  color: var(--slate-color-500);
+  margin-bottom: 1rem;
+  line-height: 1.6;
+}
+
+.roadmap-features {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.roadmap-features li {
+  padding: 0.5rem 0;
+  padding-left: 1.5rem;
+  position: relative;
+  font-size: 0.9rem;
+  color: var(--slate-color-400);
+}
+
+.roadmap-features li::before {
+  content: '→';
+  position: absolute;
+  left: 0;
+  color: var(--color-in-progress);
+}
+
+.roadmap-item.planned .roadmap-features li::before { color: var(--color-planned); }
+.roadmap-item.exploring .roadmap-features li::before { color: var(--color-exploring); }
+
+.roadmap-section-title {
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 3rem 0 2rem;
+  padding: 1rem;
+  background: linear-gradient(135deg, var(--color-in-progress), var(--color-planned));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.roadmap-future {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: stretch;
+  gap: 1.5rem;
+  margin-top: 3rem;
+  padding: 2rem;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+}
+
+.roadmap-future-card {
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(245, 158, 11, 0.05));
+  border: 1px solid var(--color-border);
+  transition: transform 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+}
+
+.roadmap-future-card h4 {
+  margin: 0 0 0.5rem 0;
+}
+
+.roadmap-future-card p {
+  margin: 0;
+}
+
+.roadmap-future-card:hover {
+  transform: scale(1.02);
+}
+
+.roadmap-future-card h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  color: var(--color-planned);
+}
+
+.roadmap-future-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--slate-color-400);
+}
+
+.roadmap-emoji {
+  font-size: 1.5rem;
+  margin-bottom: 0.5rem;
+  display: block;
+}
+
+@media (max-width: 768px) {
+  .roadmap-timeline::before {
+    left: 20px;
+  }
+
+  .roadmap-item {
+    grid-template-columns: auto 1fr;
+    gap: 1rem;
+  }
+
+  .roadmap-item:nth-child(odd) .roadmap-card,
+  .roadmap-item:nth-child(even) .roadmap-card {
+    grid-column: 2;
+  }
+
+  .roadmap-item:nth-child(odd) .roadmap-content,
+  .roadmap-item:nth-child(even) .roadmap-content {
+    grid-column: 2;
+    text-align: left;
+  }
+
+  .roadmap-marker {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .roadmap-item:nth-child(odd) .roadmap-header {
+    flex-direction: row;
   }
 }

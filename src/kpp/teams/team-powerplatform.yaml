@@ -1,0 +1,29 @@
+# <!-- Powered by BMAD-CORE™ -->
+bundle:
+  name: Team Power Platform
+  icon: ⚡
+  description: Specialized Power Platform development team including Requirements Analyst (schema mapping and gap analysis), Power Platform Architect (entity design and relationships), Power Platform Developer (Web API, PAC CLI, automation), QA Architect (schema validation and API testing), Scrum Master (sprint tracking and blocker management), and Master Orchestrator (agent coordination and backlog processing). Purpose-built for Microsoft Dataverse and Power Platform solution development.
+agents:
+  - pp-analyst
+  - pp-architect
+  - pp-developer
+  - pp-qa
+  - pp-scrum-master
+  - pp-orchestrator
+
+workflows:
+  - schema-mapping
+  - entity-design
+  - solution-deploy
+  - data-import
+  - schema-validate
+  - api-test
+  - sprint-planning
+  - sprint-status
+  - create-story
+  - dev-story
+  - process-improvements
+  - project-status
+  - quick-dev
+
+party: "./default-party.csv"

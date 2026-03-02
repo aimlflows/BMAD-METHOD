@@ -1,0 +1,29 @@
+name: create-story
+description: Create development story with acceptance criteria
+agent: pp-scrum-master
+module: kpp
+
+steps:
+  - name: gather-requirements
+    description: Gather story requirements from user or backlog
+    action: |
+      Define the story scope, acceptance criteria, and assigned agent.
+
+  - name: write-story
+    description: Write the story in standard format
+    output: "{implementation_artifacts}/stories/story-{story_id}.md"
+    template: |
+      # Story: {story_title}
+
+      ## Description
+      {story_description}
+
+      ## Acceptance Criteria
+      - [ ] {criteria}
+
+      ## Agent Assignment
+      - Primary: {agent}
+      - Review: pp-qa
+
+      ## Dependencies
+      - {dependencies}

@@ -1,0 +1,40 @@
+name: project-status
+description: Overall project status with agent coordination view
+agent: pp-orchestrator
+module: kpp
+
+steps:
+  - name: gather-status
+    description: Gather status from all project tracking files
+    action: |
+      Read MVP plan, sprint status, improvements backlog, and any
+      blocker documentation to build a complete project picture.
+
+  - name: produce-report
+    description: Generate comprehensive project status
+    action: |
+      ## Project Status: {project_name}
+
+      ### Overall Progress
+      - Completion: XX%
+      - Current Sprint: [name]
+      - Current Phase: [phase]
+
+      ### Agent Activity
+      | Agent | Current Task | Status |
+      |-------|-------------|--------|
+
+      ### Deployed Components
+      - Entities: [list]
+      - Solutions: [list]
+
+      ### Improvements Backlog
+      - Pending: [count]
+      - In Progress: [count]
+      - Completed: [count]
+
+      ### Blockers
+      - [blocker or "None"]
+
+      ### Recommended Next Actions
+      1. [action]

@@ -1,0 +1,70 @@
+code: kpp
+name: "BMKPP: KYROS Power Platform"
+header: "KYROS Power Platform Module"
+subheader: "Microsoft Power Platform Development Team"
+default_selected: false
+module_version: 0.1.0
+
+# Variables from Core Config inserted:
+## user_name
+## communication_language
+## document_output_language
+## output_folder
+
+project_name:
+  prompt: "What is the name of your Power Platform project?"
+  default: "{directory_name}"
+  result: "{value}"
+
+publisher_prefix:
+  prompt: "What is your Dataverse publisher prefix? (e.g., vit, contoso, cr)"
+  default: "vit"
+  result: "{value}"
+
+dataverse_url:
+  prompt: "What is your Dataverse environment URL?"
+  default: "https://orgb77acf90.crm.dynamics.com"
+  result: "{value}"
+
+solution_name:
+  prompt: "What is your Power Platform solution name?"
+  default: ""
+  result: "{value}"
+
+pp_experience:
+  prompt:
+    - "What is your Power Platform development experience level?"
+    - "This affects how agents explain concepts in chat."
+  default: "intermediate"
+  result: "{value}"
+  single-select:
+    - value: "beginner"
+      label: "Beginner - New to Power Platform, explain Dataverse concepts clearly"
+    - value: "intermediate"
+      label: "Intermediate - Familiar with Dataverse and PAC CLI, balance explanation with efficiency"
+    - value: "expert"
+      label: "Expert - Experienced pro-dev, be direct and technical"
+
+planning_artifacts:
+  prompt: "Where should planning artifacts be stored?\n(Entity designs, architecture docs, schema mappings)"
+  default: "{output_folder}/planning-artifacts"
+  result: "{project-root}/{value}"
+
+implementation_artifacts:
+  prompt: "Where should implementation artifacts be stored?\n(Sprint status, story files, validation reports)"
+  default: "{output_folder}/implementation-artifacts"
+  result: "{project-root}/{value}"
+
+sprint_artifacts:
+  inherit: "implementation_artifacts"
+
+project_knowledge:
+  prompt: "Where should project knowledge be stored?\n(Dataverse conventions, API patterns, learnings)"
+  default: "docs"
+  result: "{project-root}/{value}"
+
+# Directories to create during installation
+directories:
+  - "{planning_artifacts}"
+  - "{implementation_artifacts}"
+  - "{project_knowledge}"

@@ -1,0 +1,33 @@
+name: dev-story
+description: Execute dev story implementing tasks and tests
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: read-story
+    description: Read the story file and understand acceptance criteria
+    action: |
+      Read the assigned story file. Understand all acceptance criteria
+      and dependencies before starting implementation.
+
+  - name: implement
+    description: Implement the story requirements
+    action: |
+      Implement each acceptance criterion following Power Platform patterns.
+      Use Web API for entity operations, PAC CLI for solution management.
+      Follow the 10-attempt rule if blocked.
+
+  - name: validate
+    description: Validate implementation against acceptance criteria
+    action: |
+      Test each acceptance criterion:
+      - API calls return expected results
+      - Entity metadata matches design
+      - Relationships work via $expand
+      - Solution packs without errors
+
+  - name: mark-complete
+    description: Update story status and documentation
+    action: |
+      Mark story as complete. Update sprint status and MVP plan.
+      Document any learnings or patterns discovered.
