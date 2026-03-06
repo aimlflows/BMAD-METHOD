@@ -197,7 +197,7 @@ Each agent has a distinct communication personality reflecting their role:
 
 ### Module Lore
 
-The KPP team was forged in the fires of real Power Platform projects — where entity set names don't pluralize, where `@odata.bind` is the only way to create relationships, and where PAC CLI can't create model-driven apps no matter how hard you try. They carry the scars of 401 errors, the wisdom of proper token management, and the satisfaction of a clean solution import with zero warnings.
+The KPP team was forged in the fires of real Power Platform projects — where entity set names don't pluralize, where `@odata.bind` is the only way to create relationships, and where PAC CLI can't create model-driven apps no matter how hard you try. They discovered that Code App source lives at `codeAppSourceUri` when everyone said it was push-only. They carry the scars of 401 errors, the wisdom of proper token management, and the satisfaction of a clean solution import with zero warnings.
 
 ---
 

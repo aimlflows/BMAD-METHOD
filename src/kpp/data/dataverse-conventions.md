@@ -48,7 +48,18 @@ Use `@odata.bind` format:
 
 ### Standard Prefix
 
-All choice values use publisher-specific prefix (e.g., `94993xxxx`).
+All choice values use publisher-specific prefix. Different publishers use different prefixes:
+
+| Publisher | Prefix | Example |
+|-----------|--------|---------|
+| Vituity (vit_) | `94993xxxx` | `949930000` = Critical |
+| CR10E (cr10e_) | `82839xxxx` | `828390000` = Open |
+
+### Field Type Gotchas
+
+- **Picklist/Choice fields are INTEGERS**, not strings. Must map text values to numeric constants.
+- **Integer fields** — Some fields named like decimals (e.g., `cr10e_timespenthours`) are actually INTEGER type. Use `Math.round()`.
+- **String field length limits** — Auto-generated schema may not surface max length. Test with long values; truncate if needed (e.g., `.substring(0, 95)`).
 
 ### Entity Creation Pattern
 
@@ -102,4 +113,53 @@ GET /api/data/v9.2/EntityDefinitions?$filter=LogicalName eq 'entity_name'&$selec
 
 # Get entity attributes
 GET /api/data/v9.2/EntityDefinitions(LogicalName='entity_name')/Attributes?$select=LogicalName,AttributeType
+
+# Get picklist/choice field options
+GET /api/data/v9.2/EntityDefinitions(LogicalName='entity_name')/Attributes(LogicalName='field_name')/Microsoft.Dynamics.CRM.PicklistAttributeMetadata?$expand=OptionSet($select=Options)
 ```
+
+### Metadata API Limitations
+
+- `$filter=startswith(LogicalName,'prefix_')` returns **HTTP 501 Not Implemented** on EntityDefinitions
+- Must query each entity individually: `$filter=LogicalName eq 'specific_entity'`
+- Use separate requests per entity for batch metadata discovery
+
+## Code App Generated Types
+
+Power Apps Code Apps (`pac code add-data-source`) auto-generate:
+
+```
+src/generated/
+├── models/          # TypeScript interfaces with choice field maps
+├── services/        # CRUD operations (getAll, get, create, update, delete)
+├── hooks/           # React Query hooks (useJiraItem, etc.) — Copilot apps only
+└── validators/      # Input validators — Copilot apps only
+```
+
+### Service API Pattern (Auto-Generated)
+
+```typescript
+import { EntityService } from './generated/services/EntityService';
+
+// Read with OData options
+const result = await EntityService.getAll({
+  select: ['field1', 'field2'],
+  filter: "field1 eq 949930000",
+  top: 50
+});
+
+// CRUD
+await EntityService.create({ field1: "value" });
+await EntityService.update(recordId, { field1: "new value" });
+await EntityService.delete(recordId);
+```
+
+### Copilot-Built vs PAC-Scaffolded Code Apps
+
+| Feature | PAC-Scaffolded | Copilot-Built |
+|---------|---------------|---------------|
+| SDK | `@microsoft/power-apps` | Custom `app-gen-sdk/` |
+| Generated files | models + services | models + services + hooks + validators |
+| UI library | Manual (any) | shadcn/ui + TanStack Query |
+| Data layer | Standard Power Apps SDK | Custom data client (Dataverse, SharePoint, in-memory) |
+| Source access | Local (you build it) | Via `codeAppSourceUri` extraction |

@@ -1,0 +1,127 @@
+name: code-app-dev
+description: Code App local development, build, and deployment to Power Apps
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: identify-app
+    description: Identify which Code App to work with
+    action: |
+      Determine the target Code App. Two known patterns exist:
+
+      **PAC-Scaffolded (e.g., sdlc-security-app/):**
+      - SDK: `@microsoft/power-apps` v1.0.3+
+      - Vite plugin: `@microsoft/power-apps-vite/plugin` (powerApps())
+      - Generated: `src/generated/models/` + `src/generated/services/`
+      - Build: `tsc -b && vite build`
+      - Push: `pac code push` or `npx power-apps push`
+
+      **Copilot-Built (e.g., pic-command-center/):**
+      - SDK: `@microsoft/power-apps` v0.5.2 (older, Copilot-managed)
+      - UI: shadcn/ui + Radix + TanStack Query + Tailwind CSS
+      - Custom SDK: `app-gen-sdk/` data layer (NOT standard Power Apps SDK)
+      - Generated: `src/generated/hooks/` + `models/` + `services/` + `validators/`
+      - Build: `tsc -p tsconfig.app.json --noEmit && vite build`
+      - Custom Vite plugins: propagateQuery, messengerPreview, addControlIds, tailwindSafelist
+
+      Check `power.config.json` for appId and environment details.
+      Check `package.json` for SDK version and build scripts.
+
+  - name: setup-local
+    description: Install dependencies and verify local environment
+    action: |
+      ```bash
+      cd {app_directory}
+      npm install    # or: bun install (if bun.lock exists)
+      ```
+
+      For Copilot-built apps, also verify:
+      - `app-gen-sdk/` directory exists with data client files
+      - `.internal/app-state.json` and `data-model-config.json` are present
+      - `.power/dataverse/` contains schema files for all connected entities
+
+  - name: local-dev
+    description: Start local development server
+    action: |
+      ```bash
+      npm run dev
+      ```
+
+      **PAC-Scaffolded:** Opens at the "Local Play" URL from Vite output.
+      Must use same browser profile as Power Platform tenant.
+
+      **Copilot-Built:** Opens at `http://localhost:5173/` (per vite.config.ts).
+      Uses custom plugins for HMR, query propagation, and messenger preview.
+
+      **Important:** Both require active Power Platform authentication.
+      Local dev connects to REAL Dataverse — changes affect live data.
+
+  - name: add-data-source
+    description: Add a new Dataverse table to the app
+    action: |
+      **PAC-Scaffolded:**
+      ```bash
+      pac code add-data-source -a dataverse -t {entity_logical_name}
+      # Example: pac code add-data-source -a dataverse -t vit_sdlcfindings
+      ```
+      This auto-generates typed models and services in `src/generated/`.
+
+      **Copilot-Built:**
+      Data sources were added during Copilot creation. To add new ones:
+      1. Use Copilot in Power Apps to add the table
+      2. Re-extract source via the code-app-extract workflow
+      3. Or manually create model/service/hook/validator files following existing patterns
+
+  - name: build
+    description: Build the app for deployment
+    action: |
+      ```bash
+      npm run build
+      ```
+      Verify `dist/` directory contains:
+      - `index.html` (entry point)
+      - `assets/index-*.js` (bundled JS)
+      - `assets/index-*.css` (bundled CSS)
+
+      **Copilot-Built gotcha:** Build script differs:
+      `tsc -p tsconfig.app.json --noEmit && vite build` (not `tsc -b`)
+
+  - name: deploy
+    description: Push built app to Power Apps
+    action: |
+      **PAC-Scaffolded:**
+      ```bash
+      pac code push
+      # Or with solution name:
+      pac code push -s "Solution Friendly Name"
+      ```
+
+      **Copilot-Built:**
+      ```bash
+      pac code push
+      ```
+      Note: The `power.config.json` already has appId — pac code push uses it.
+
+      **New npm CLI (SDK v1.0.4+):**
+      ```bash
+      npx power-apps push
+      ```
+
+      **Bug:** `-s` flag may not actually add to solution. Verify in Maker Portal:
+      Solutions → Add existing → App → Code app
+
+  - name: verify-deployment
+    description: Verify the deployed app works
+    action: |
+      1. Open the app Play URL:
+         ```
+         https://apps.powerapps.com/play/e/{ENV_ID}/app/{APP_ID}
+         ```
+      2. Verify data loads from Dataverse
+      3. Check browser console for errors
+      4. Confirm all pages/tabs render correctly
+
+      If the app shows "no data":
+      - Verify Dataverse entities have records
+      - Check connection references in Power Apps maker portal
+      - Ensure user has Power Apps Premium license for deployed apps

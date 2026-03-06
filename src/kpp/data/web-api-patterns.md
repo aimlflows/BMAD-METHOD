@@ -89,3 +89,70 @@ Skip straight to asking user if:
 3. **ASK USER** — After 6-7 repeated failures, request manual intervention
 
 **NO HALLUCINATION:** Never guess API endpoints, parameters, or configurations. Verify against official documentation.
+
+## Multiple Token Resources
+
+Different Power Platform APIs require different token resources:
+
+```bash
+# Dataverse Web API (CRUD, metadata, entity operations)
+export DATAVERSE_TOKEN=$(az account get-access-token --resource https://{org}.crm.dynamics.com/ --query accessToken -o tsv)
+
+# Power Apps Management API (app listing, details, source extraction)
+PA_TOKEN=$(az account get-access-token --resource https://service.powerapps.com/ --query accessToken -o tsv)
+```
+
+| API | Token Resource | Use For |
+|-----|---------------|---------|
+| Dataverse Web API | `https://{org}.crm.dynamics.com/` | Record CRUD, entity metadata |
+| Power Apps Management | `https://service.powerapps.com/` | App listing, source extraction |
+| **WRONG** | `https://api.powerapps.com/` | Returns `InvalidAuthenticationAudience` |
+
+## Power Apps Management API
+
+### List Apps in Environment
+
+```bash
+curl -s "https://api.powerapps.com/providers/Microsoft.PowerApps/apps?api-version=2016-11-01&%24filter=environment%20eq%20%27{ENV_ID}%27" \
+  -H "Authorization: Bearer $PA_TOKEN"
+```
+
+### Get App Details
+
+```bash
+curl -s "https://api.powerapps.com/providers/Microsoft.PowerApps/apps/{APP_ID}?api-version=2016-11-01" \
+  -H "Authorization: Bearer $PA_TOKEN"
+```
+
+**Key response properties:**
+- `properties.appUris.codeAppSourceUri.value` — Full source code ZIP (Code Apps)
+- `properties.appUris.codeAppPackageUri.value` — Compiled build output
+- `properties.databaseReferences` — Connected Dataverse tables
+- `properties.appPlayUri` — Play URL
+
+## Data Loading Patterns
+
+### SQLite to Dataverse Pipeline
+
+When loading data from external databases to Dataverse:
+
+1. **Discover entity set names** — Query each entity individually (batch `startswith` not supported)
+2. **Map text values to picklist integers** — Choice fields are integers, not strings
+3. **Handle field type mismatches** — Integer vs decimal, string max length
+4. **Idempotent loads** — Check for existing records before creating (query by unique key)
+5. **Batch responsibly** — Dataverse has API rate limits; don't overwhelm with concurrent requests
+
+### Example Loader Pattern (Node.js)
+
+```javascript
+async function loadRecords(entitySet, records, mapFn) {
+  for (const record of records) {
+    const payload = mapFn(record);
+    // Check if exists
+    const existing = await dvQuery(`${entitySet}?$filter=uniqueField eq '${record.key}'&$top=1`);
+    if (existing.value.length === 0) {
+      await dvCreate(entitySet, payload);
+    }
+  }
+}
+```
