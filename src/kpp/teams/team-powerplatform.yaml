@@ -25,5 +25,19 @@ workflows:
   - process-improvements
   - project-status
   - quick-dev
+  - agent-type-select
+  - agent-design
+  - form-view-design
+  - agent-clone
+  - topic-author
+  - flow-develop
+  - agent-apply
+  - agent-publish
+  - agent-validate
+  - dataverse-connect
+  - declarative-agent-create
+  - declarative-agent-deploy
+  - custom-engine-create
+  - custom-engine-deploy
 
 party: "./default-party.csv"

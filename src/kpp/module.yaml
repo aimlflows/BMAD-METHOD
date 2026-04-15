@@ -3,7 +3,7 @@ name: "BMKPP: KYROS Power Platform"
 header: "KYROS Power Platform Module"
 subheader: "Microsoft Power Platform Development Team"
 default_selected: false
-module_version: 0.1.0
+module_version: 0.2.0
 
 # Variables from Core Config inserted:
 ## user_name
