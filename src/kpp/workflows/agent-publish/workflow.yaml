@@ -1,0 +1,92 @@
+name: agent-publish
+description: Publish a Copilot Studio agent draft to channels and promote across environments
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-draft
+    description: Confirm all changes are applied, tested, and the draft is ready for publish
+    action: |
+      Before publishing, confirm the following are complete:
+
+      **Applied changes:**
+      - All local topic changes have been applied via the agent-apply workflow
+      - No pending local changes that have not been applied (check git status)
+      - The web portal shows the correct draft state
+
+      **Testing completed:**
+      - All modified topics tested in the Copilot Studio test pane
+      - Tool calls return expected outputs (flows, connector actions)
+      - Fallback topic handles unrecognized input gracefully
+      - Knowledge sources return relevant answers for representative queries
+
+      **Sign-off:**
+      - Developer testing: PASS
+      - QA review (agent-validate workflow): PASS or known exceptions documented
+
+      Do not proceed if any critical test failures are unresolved.
+
+  - name: publish-to-channels
+    description: Publish the agent to Teams, web chat, or configured channels via Maker Portal
+    action: |
+      Publish via the Copilot Studio Maker Portal:
+      1. Navigate to https://copilotstudio.microsoft.com
+      2. Open the agent > Publish > Publish (button)
+      3. Wait for "Your bot has been published" confirmation
+
+      **Teams channel:**
+      - Go to Channels > Microsoft Teams > Turn on Teams
+      - Add to Teams App: generate the Teams app manifest
+      - Submit to Teams admin for approval (if org policy requires it)
+      - Or install directly for testing: "Open the bot" link
+
+      **Web chat channel:**
+      - Go to Channels > Custom website
+      - Copy the embed code snippet
+      - Provide snippet to the web team for embedding in the target page
+
+      **Other channels (telephony, Slack, etc.):**
+      - Follow channel-specific setup in Copilot Studio Channels tab
+      - Note: User auth (OAuth) is incompatible with voice/telephony channels
+
+  - name: multi-env-promotion
+    description: Promote the agent to a higher environment via solution ALM
+    action: |
+      **Option A — Reattach and Apply (simple, single-agent promotion):**
+      1. Clone the agent from the source (dev) environment
+      2. Update `.env`: set `DATAVERSE_URL` to the target environment URL
+      3. In the VS Code extension, switch to the target environment
+      4. Run: `Copilot Studio: Apply` to push to the target draft
+      5. Publish in the target environment via Maker Portal
+
+      **Option B — PAC CLI Solution ALM (recommended for multi-component solutions):**
+      ```powershell
+      # Export solution from source environment
+      pac solution export --name {SolutionUniqueName} --path ./export --managed false
+
+      # Import to target environment
+      pac auth create --environment {target_dataverse_url}
+      pac solution import --path ./export/{SolutionUniqueName}.zip --publish-changes
+      ```
+
+      Verify the agent appears in the target environment after import.
+      Re-publish to channels in the target environment — channel configuration is not included in solutions.
+
+  - name: verify-deployment
+    description: Confirm the agent is live and responsive in target channels
+    action: |
+      Check deployment status via PAC CLI:
+      ```powershell
+      pac copilot status --environment {target_dataverse_url}
+      ```
+
+      **Channel verification:**
+      - Teams: Send a test message to the bot in Teams and confirm a response
+      - Web chat: Load the embedded chat widget and trigger a sample topic
+      - Verify tool calls succeed in the target environment (auth tokens, flow connections)
+
+      **Post-deployment tasks:**
+      - Update project tracking with the deployment date and environment
+      - Notify stakeholders that the agent is live
+      - Document any environment-specific configuration differences
+      - Set a follow-up review date to assess adoption and quality metrics

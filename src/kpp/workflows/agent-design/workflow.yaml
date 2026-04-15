@@ -1,0 +1,118 @@
+name: agent-design
+description: Design a Copilot Studio agent architecture including topics, tools, knowledge sources, and auth strategy
+agent: pp-architect
+module: kpp
+
+steps:
+  - name: gather-requirements
+    description: Understand the agent purpose, users, channels, data sources, and actions
+    action: |
+      Interview the stakeholder to establish:
+      - Agent purpose: What problem does it solve and for whom?
+      - Target users: Internal employees, customers, or both?
+      - Channels: Teams, web chat, custom app, voice?
+      - Data sources: SharePoint, Dataverse, external APIs, file uploads?
+      - Actions: Read-only queries, write operations, workflow triggers?
+      - Volume expectations: Concurrent users, peak hours?
+      Document answers before proceeding to orchestration choice.
+
+  - name: choose-orchestration
+    description: Select generative vs classic orchestration with documented criteria
+    action: |
+      Apply the decision criteria from data/agent-type-decision-matrix.md:
+
+      **Choose Generative Orchestration when:**
+      - Topics are loosely defined or user intent is unpredictable
+      - Natural language routing between topics is acceptable
+      - Agent has 5+ tools and routing complexity is high
+      - Conversational flexibility is more important than control
+
+      **Choose Classic Orchestration when:**
+      - Predictable, structured conversation flows are required
+      - Compliance or audit requirements demand deterministic paths
+      - Specific triggers must never be missed (e.g., cancel order)
+      - Performance and latency are critical
+
+      Document the choice with justification.
+
+  - name: design-topic-structure
+    description: Define topics, triggers, conversation flows, and fallback handling
+    action: |
+      For each topic, specify:
+      - Topic name: kebab-case, descriptive (e.g., check-order-status)
+      - Trigger phrases: 3–5 representative user utterances
+      - Flow outline: sequential steps (greet, ask, query, respond, close)
+      - Variables needed: Topic.* scope, output types
+      - Fallback strategy: escalate to agent, retry, or acknowledge limitation
+
+      Define a global Conversation Start topic and a Fallback topic.
+      Ensure topic boundaries are clear to avoid trigger overlap.
+
+  - name: design-tool-inventory
+    description: Decide connector action vs Power Automate flow vs knowledge for each capability
+    action: |
+      For each required capability, apply the routing matrix from data/tool-routing-matrix.md:
+
+      **Connector Action:** Direct API call, low latency, simple I/O — preferred for real-time reads.
+      **Power Automate Flow:** Multi-step logic, approvals, write operations, system integrations.
+      **Knowledge Source:** Static or semi-static content, FAQ, policy documents.
+
+      Output a tool inventory table with columns:
+      | Tool Name | Type | Connector/Flow/Knowledge | Description for Routing |
+
+      Descriptions must be precise — they drive generative orchestration routing.
+
+  - name: design-knowledge-sources
+    description: Identify and configure documentation, SharePoint sites, and web URLs
+    action: |
+      For each knowledge source:
+      - Type: SharePoint library, uploaded file, public website, or Dataverse table
+      - Scope: What topics does this knowledge source answer?
+      - Freshness: How often does content change? Set refresh schedule.
+      - Access: Is content behind auth? Does the agent need delegated access?
+
+      Flag any sources that require Entra ID authentication for content retrieval.
+      Note file size limits (512 MB per file for SharePoint indexing).
+
+  - name: define-auth-strategy
+    description: Define authentication mode per tool and channel compatibility
+    action: |
+      For each tool in the inventory, specify auth mode:
+      - **No Auth:** Public APIs, static knowledge, anonymous web content
+      - **User Auth (OAuth):** Actions taken on behalf of the signed-in user; requires Teams or authenticated web channel
+      - **Maker/Specific Secret:** Service account or API key stored in environment variables; works across all channels
+
+      Cross-reference channel selection — user auth is incompatible with voice channels.
+      Document the auth matrix and flag any conflicts.
+
+  - name: produce-architecture-doc
+    description: Output the complete agent architecture document
+    output: "{planning_artifacts}/agent-architecture-{agent_name}-{date}.md"
+    template: |
+      # Agent Architecture: {agent_display_name}
+
+      ## Overview
+      - Purpose: {purpose}
+      - Target Users: {users}
+      - Channels: {channels}
+      - Orchestration Mode: Generative / Classic
+      - Justification: {orchestration_justification}
+
+      ## Topic Map
+      | Topic | Triggers (sample) | Flow Summary | Variables |
+      |-------|------------------|--------------|-----------|
+
+      ## Tool Inventory
+      | Tool Name | Type | Connector/Flow/Knowledge | Description for Routing |
+      |-----------|------|--------------------------|-------------------------|
+
+      ## Knowledge Sources
+      | Source | Type | Scope | Refresh | Auth Required |
+      |--------|------|-------|---------|--------------|
+
+      ## Auth Matrix
+      | Tool | Mode | Channel Compatibility | Notes |
+      |------|------|-----------------------|-------|
+
+      ## Open Questions
+      - [list any unresolved decisions]

@@ -1,0 +1,123 @@
+name: topic-author
+description: Author a Copilot Studio topic in YAML format following the AdaptiveDialog schema
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: review-requirements
+    description: Read the agent architecture document to understand topic scope and variables
+    action: |
+      Read the agent architecture document produced by the agent-design workflow.
+      For the topic being authored, confirm:
+      - Topic name (kebab-case)
+      - Trigger phrases (3–5 representative utterances)
+      - Conversation flow steps
+      - Required variables (Topic.* scope, output types)
+      - Tools or flows this topic calls
+      - Fallback behavior for this topic
+
+      Also read `data/copilot-studio-yaml-format.md` for the AdaptiveDialog schema reference.
+
+  - name: create-topic-yaml
+    description: Create the topic YAML file with AdaptiveDialog structure
+    action: |
+      Create `topics/{topic-name}.topic.yaml` in the agent directory.
+
+      Required top-level structure:
+      ```yaml
+      kind: AdaptiveDialog
+      beginDialog:
+        kind: OnRecognizedIntent
+        id: main_{topic_name_camel}
+        intent:
+          displayName: {Topic Display Name}
+          triggerQueries:
+            - {trigger phrase 1}
+            - {trigger phrase 2}
+            - {trigger phrase 3}
+        actions:
+          - {actions list}
+      ```
+
+      File naming: kebab-case matching the topic name, e.g. `check-order-status.topic.yaml`.
+      ID values: unique within the agent, use camelCase, e.g. `sendActivity_greeting_001`.
+
+  - name: build-actions
+    description: Implement conversation actions using SendActivity, Question, ConditionGroup, and tool calls
+    action: |
+      Build actions following these patterns from `data/copilot-studio-yaml-format.md`:
+
+      **SendActivity** — send a message:
+      ```yaml
+      - kind: SendActivity
+        id: sendActivity_{id}
+        activity: "{message text}"
+      ```
+
+      **Question** — ask user for input:
+      ```yaml
+      - kind: Question
+        id: question_{id}
+        interruptionPolicy:
+          allowInterruption: true
+        variable: init:Topic.{VariableName}
+        prompt: "{question text}"
+        entity:
+          kind: BuiltInEntity
+          entityType: {Age|Email|Number|String|etc}
+      ```
+
+      **ConditionGroup** — branch on variable value:
+      ```yaml
+      - kind: ConditionGroup
+        id: conditionGroup_{id}
+        conditions:
+          - id: condition_{id}
+            condition: =Topic.{VariableName} = "{value}"
+            actions:
+              - {actions when true}
+        elseActions:
+          - {actions when false}
+      ```
+
+      **InvokeFlowAction** — call a Power Automate flow:
+      ```yaml
+      - kind: InvokeFlowAction
+        id: invokeFlow_{id}
+        flowId: {flow_guid}
+        input:
+          binding:
+            {InputParam}: =Topic.{Variable}
+        output:
+          binding:
+            Topic.{OutputVariable}: {outputParam}
+      ```
+
+      All variable references use Power Fx prefix: `=Topic.VariableName`.
+      Initialize variables with `init:Topic.VarName` on first assignment.
+
+  - name: validate-yaml
+    description: Validate syntax, unique IDs, variable scoping, and Power Fx expressions
+    action: |
+      Check the completed topic YAML for:
+
+      **Syntax:**
+      - Valid YAML (no tabs, consistent indentation)
+      - All `kind:` values match known AdaptiveDialog node types
+      - No trailing whitespace on action IDs
+
+      **Unique IDs:**
+      - Every action `id` is unique within the topic file
+      - IDs follow pattern: `{nodeType}_{descriptiveName}_{sequence}`
+
+      **Variable scoping:**
+      - All variables declared with `init:Topic.` on first use
+      - Subsequent references use `=Topic.` (Power Fx prefix)
+      - No references to undeclared variables
+
+      **Power Fx:**
+      - Expressions starting with `=` are valid Power Fx
+      - String comparisons use double-quoted literals
+      - Logical operators: `&&`, `||`, `!` (not `And`, `Or`, `Not`)
+
+      Report any issues found and fix before the topic is applied to the agent.

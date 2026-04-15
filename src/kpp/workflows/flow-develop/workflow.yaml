@@ -1,0 +1,119 @@
+name: flow-develop
+description: Develop a Power Automate flow or connector action for use as a Copilot Studio agent tool
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: determine-type
+    description: Decide connector action vs agent flow vs standalone cloud flow
+    action: |
+      Apply the decision criteria from data/tool-routing-matrix.md:
+
+      **Connector Action (preferred for reads):**
+      - Direct API call with simple request/response
+      - Latency is critical (< 2s expected)
+      - No multi-step logic or branching required
+      - Example: GET Dataverse record, call REST API
+
+      **Agent Flow (preferred for write operations in generative agents):**
+      - Triggered directly by the agent (no manual trigger)
+      - Inputs/outputs constrained to: String, Number, Boolean, Table, Record
+      - Each input/output size: max 1 MB
+      - Total execution time: max 100 seconds
+      - Example: Create a Dataverse record, send an email notification
+
+      **Cloud Flow (for complex automation):**
+      - Multi-step with approvals, parallel branches, or loops
+      - Triggered by schedule, webhook, or Dataverse row change
+      - Not directly callable from agent topic — use agent flow as a wrapper if needed
+
+      Document the chosen type before implementation.
+
+  - name: implement-connector-action
+    description: Configure a connector action when the connector type is selected
+    action: |
+      If the chosen type is connector action:
+
+      1. In Copilot Studio, navigate to Settings > AI Capabilities > Add connector action
+      2. Select the connector (e.g., Dataverse, SharePoint, custom connector)
+      3. Choose the specific operation (e.g., List rows, Get a row, Create a row)
+      4. Map input parameters: name each input clearly, set required/optional
+      5. Map output parameters: expose only the fields the agent needs
+      6. Set description (see write-description step — critical for routing)
+
+      For custom connectors, verify the OpenAPI spec is registered in the environment
+      and the connector is shared with the maker account.
+
+  - name: implement-flow
+    description: Build a Power Automate agent flow with proper trigger, I/O, and response pattern
+    action: |
+      If the chosen type is agent flow or cloud flow:
+
+      **Agent Flow pattern:**
+      ```
+      Trigger: "Run a flow from Copilot" (agent flow trigger)
+        → Input parameters (String/Number/Boolean only, max 1 MB each)
+        → [business logic steps]
+        → Respond to Copilot action
+            Output parameters (String/Number/Boolean only)
+      ```
+
+      Key constraints:
+      - Max 100 seconds total execution time
+      - Inputs and outputs: String, Number, Boolean, Table, Record only
+      - No complex objects — flatten nested data to individual string fields
+      - Always include a Respond to Copilot action as the final step
+
+      **Error handling:**
+      - Add a Scope action wrapping business logic
+      - Add a Configure run after on the Respond step to handle failures
+      - Return a Status string output (e.g., "success" or "error: {message}")
+
+      Test the flow independently via the flow checker before wiring to the agent.
+
+  - name: write-description
+    description: Write the tool description that drives generative orchestration routing
+    action: |
+      Write a description that tells the orchestrator WHEN to use this tool.
+      This is the most important field for generative agents.
+
+      **Good description pattern:**
+      "Use this action when the user wants to [specific intent]. Call this when [trigger condition].
+      Returns [what it returns]. Do NOT use this for [exclusions]."
+
+      **Good example:**
+      "Use this action when the user asks to check the status of an existing order.
+      Call this when the user provides an order number or asks 'where is my order'.
+      Returns order status, estimated delivery date, and carrier tracking number.
+      Do NOT use this for creating new orders or modifying existing ones."
+
+      **Bad example (too vague):**
+      "Gets order information."
+
+      Apply the same quality standard to each input parameter description.
+
+  - name: wire-to-agent
+    description: Add the flow or connector action as a tool in the Copilot Studio agent
+    action: |
+      **Agent-level tool (available across all topics):**
+      1. In Copilot Studio, open the agent > Tools > Add a tool
+      2. Select the flow or connector action
+      3. Verify the description appears correctly
+      4. Save the agent
+
+      **Topic-level action node (called from a specific topic):**
+      In the topic YAML, add an InvokeFlowAction or connector call node:
+      ```yaml
+      - kind: InvokeFlowAction
+        id: invokeFlow_{descriptive_name}
+        flowId: {flow_guid_from_flow_details}
+        input:
+          binding:
+            {InputParamName}: =Topic.{Variable}
+        output:
+          binding:
+            Topic.{ResultVariable}: {outputParamName}
+      ```
+
+      After wiring, test the tool call in the Copilot Studio test pane to confirm
+      inputs are passed correctly and outputs are captured in the expected variables.

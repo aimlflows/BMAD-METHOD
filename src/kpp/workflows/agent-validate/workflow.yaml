@@ -1,0 +1,167 @@
+name: agent-validate
+description: QA validation of a Copilot Studio agent covering YAML structure, description quality, flow I/O, auth, and knowledge sources
+agent: pp-qa
+module: kpp
+
+steps:
+  - name: yaml-validation
+    description: Validate .mcs.yaml file structure, kind types, and unique action IDs
+    action: |
+      Review all agent YAML files for structural correctness:
+
+      **agent.mcs.yaml:**
+      - `name`: present, kebab-case or display name, non-empty
+      - `description`: present, non-empty (minimum 20 words for generative agents)
+      - `orchestratorType`: GenerativeAI or Standard (matches intended design)
+      - `schemaVersion`: present and matches current Copilot Studio schema
+
+      **Each topic file (.topic.yaml):**
+      - Top-level `kind: AdaptiveDialog` present
+      - `beginDialog` block present with a valid trigger node
+      - All node `kind:` values are recognized AdaptiveDialog types
+      - No duplicate action `id` values within the file
+      - Variable first-use follows `init:Topic.VarName` pattern
+
+      **settings.mcs.yml:**
+      - Channel configurations are present and correctly formatted
+      - Auth settings reference valid connection names
+
+      Record each file checked and its PASS/FAIL status.
+
+  - name: description-quality
+    description: Evaluate tool and agent descriptions for generative orchestration routing quality
+    action: |
+      For generative agents, description quality directly determines routing accuracy.
+
+      **Agent description criteria (PASS if ALL met):**
+      - At least 20 words
+      - States the agent's primary purpose clearly
+      - Identifies key user intents the agent handles
+
+      **Tool description criteria (PASS if ALL met):**
+      - States WHEN to use the tool (specific trigger condition)
+      - States what the tool returns
+      - Includes at least one DO NOT USE exclusion
+
+      **Scoring:**
+      - PASS: All criteria met
+      - WARN: 1 criterion missing (functional but may misroute)
+      - FAIL: 2+ criteria missing (routing will be unreliable)
+
+      Test routing manually: enter 5 representative user utterances in the test pane
+      and confirm the correct topic or tool is invoked each time.
+
+  - name: flow-io-check
+    description: Verify Power Automate flows meet agent flow I/O type and constraint requirements
+    action: |
+      For each flow connected to the agent:
+
+      **Type constraints:**
+      - All flow inputs: String, Number, Boolean, Table, or Record only
+      - All flow outputs: String, Number, Boolean, Table, or Record only
+      - No complex custom types or unserializable objects
+
+      **Size constraints:**
+      - Each individual input/output field: max 1 MB
+      - Log actual sizes for any fields that return large payloads (e.g., document content)
+
+      **Timeout:**
+      - Flow execution time: max 100 seconds
+      - Time any flows that involve external API calls or Dataverse queries under load
+
+      **Trigger:**
+      - Agent flows use "Run a flow from Copilot" trigger (not manual, not scheduled)
+      - Final action is "Respond to Copilot" with all outputs mapped
+
+      Record PASS/FAIL per flow with specific constraint violations noted.
+
+  - name: auth-review
+    description: Verify authentication mode per tool and flag channel compatibility issues
+    action: |
+      For each tool (connector action or flow) in the agent:
+
+      | Tool | Auth Mode | Channel Compatibility |
+      |------|-----------|-----------------------|
+
+      **Auth mode verification:**
+      - No Auth: confirm the API endpoint is genuinely public
+      - User Auth (OAuth): confirm the channel supports delegated auth (Teams, authenticated web)
+      - Maker/Specific Secret: confirm the secret is stored in environment variable (not hardcoded)
+
+      **Channel conflict check:**
+      - Voice/telephony channels: flag any tools using User Auth (incompatible)
+      - Anonymous web chat: flag any tools requiring user identity
+
+      **Secret hygiene:**
+      - No API keys in topic YAML files
+      - No credentials in agent.mcs.yaml or settings.mcs.yml
+      - All secrets referenced via environment variable names only
+
+      Flag any violations as FAIL items requiring resolution before publish.
+
+  - name: knowledge-verification
+    description: Confirm knowledge source files are accessible and URLs are reachable
+    action: |
+      For each knowledge source configured in the agent:
+
+      **SharePoint libraries:**
+      - Verify the SharePoint site URL is accessible with the maker account
+      - Confirm the document library is indexed (check Copilot Studio Knowledge tab for sync status)
+      - Verify content freshness: last indexed within the configured refresh window
+
+      **Uploaded files:**
+      - Confirm files are present in the Knowledge tab
+      - Check file sizes are within limits (512 MB per file)
+      - Verify file types are supported (PDF, DOCX, PPTX, TXT, MD)
+
+      **Public websites:**
+      - Test URL accessibility: HTTP 200 response expected
+      - Verify the content is relevant and current
+      - Note any sites behind login walls that will fail indexing
+
+      Record the status of each knowledge source (Indexed / Pending / Failed / Inaccessible).
+
+  - name: produce-report
+    description: Output the complete QA validation report with PASS/FAIL tables for each checkpoint
+    output: "{planning_artifacts}/agent-validation-{agent_name}-{date}.md"
+    template: |
+      # Agent Validation Report: {agent_display_name}
+
+      ## Summary
+      - Agent: {agent_name}
+      - Orchestration: Generative / Classic
+      - Validated By: {validator}
+      - Date: {date}
+      - Overall Status: PASS / FAIL / WARN
+
+      ## 1. YAML Structure
+      | File | Check | Status | Notes |
+      |------|-------|--------|-------|
+
+      ## 2. Description Quality
+      | Item | Criteria | Score | Notes |
+      |------|----------|-------|-------|
+
+      ### Routing Test Results
+      | Utterance | Expected Topic/Tool | Actual | PASS/FAIL |
+      |-----------|--------------------|---------|----|
+
+      ## 3. Flow I/O Constraints
+      | Flow | Input Types | Output Types | Size | Timeout | Status |
+      |------|-------------|--------------|------|---------|--------|
+
+      ## 4. Auth Review
+      | Tool | Auth Mode | Channel Compat | Secret Hygiene | Status |
+      |------|-----------|----------------|----------------|--------|
+
+      ## 5. Knowledge Sources
+      | Source | Type | Sync Status | Last Indexed | Status |
+      |--------|------|-------------|--------------|--------|
+
+      ## Issues Found
+      | Severity | Area | Description | Resolution Required |
+      |----------|------|-------------|---------------------|
+
+      ## Sign-Off
+      - QA: [ ] PASS  [ ] PASS WITH CONDITIONS  [ ] FAIL
+      - Conditions (if any): {conditions}

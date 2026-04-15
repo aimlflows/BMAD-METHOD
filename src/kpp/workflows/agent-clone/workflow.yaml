@@ -1,0 +1,99 @@
+name: agent-clone
+description: Clone an existing Copilot Studio agent locally or scaffold a new one using the VS Code extension
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-extension
+    description: Confirm the Copilot Studio VS Code extension is installed and authenticated
+    action: |
+      Verify the Copilot Studio extension is installed in VS Code:
+      - Extension ID: `microsoft.vscode-copilot-studio`
+      - Check via: Extensions panel > search "Copilot Studio"
+
+      Confirm the extension is signed in to the correct Entra ID tenant:
+      - Click the Copilot Studio icon in the Activity Bar
+      - If prompted, sign in with the maker account
+      - Verify the correct environment is selected in the environment picker
+
+      If the extension is not installed, direct the user to install it from the VS Code Marketplace before proceeding.
+
+  - name: clone-agent
+    description: Clone an existing agent or scaffold a new agent from template
+    action: |
+      **Clone existing agent:**
+      1. Open Command Palette (Ctrl+Shift+P)
+      2. Run: `Copilot Studio: Clone Agent`
+      3. Select the target environment and agent from the picker
+      4. Choose destination folder on local disk
+      5. Wait for clone to complete — confirms with "Agent cloned successfully"
+
+      **Scaffold new agent from template:**
+      1. Open Command Palette (Ctrl+Shift+P)
+      2. Run: `Copilot Studio: Create New Agent`
+      3. Enter agent name (kebab-case recommended)
+      4. Select orchestration mode: Generative or Classic
+      5. Choose destination folder
+
+      Note the local path — all subsequent steps work in this directory.
+
+  - name: init-git
+    description: Initialize a git repository if the folder is not already tracked
+    action: |
+      Check if the cloned/scaffolded directory is already a git repo:
+      ```bash
+      git -C {agent_local_path} rev-parse --is-inside-work-tree 2>/dev/null
+      ```
+
+      If not tracked, initialize and create initial commit:
+      ```bash
+      cd {agent_local_path}
+      git init
+      git add .
+      git commit -m "chore: initial agent scaffold — {agent_name}"
+      ```
+
+      If the project uses an existing repository, add the agent folder as a subdirectory and commit:
+      ```bash
+      git add {agent_folder}/
+      git commit -m "chore: clone agent {agent_name} from {source_environment}"
+      ```
+
+  - name: verify-structure
+    description: Confirm expected Copilot Studio file structure is present
+    action: |
+      Verify these files exist in the agent directory:
+      - `agent.mcs.yaml` — agent manifest with name, description, orchestration mode
+      - `topics/` — directory containing at least a Conversation Start topic YAML
+      - `settings.mcs.yml` — channel and environment settings
+
+      Check `agent.mcs.yaml` for required fields:
+      - `name`: matches intended agent name
+      - `description`: non-empty (critical for generative orchestration)
+      - `orchestratorType`: GenerativeAI or Standard
+
+      If any files are missing, re-run the clone or scaffold step — do not proceed with an incomplete structure.
+
+  - name: setup-env
+    description: Create the .env file with Dataverse URL, tenant ID, and solution name
+    action: |
+      Copy the template from `bmad/src/kpp/templates/dataverse/.env.template` to the agent project root:
+      ```bash
+      cp {kpp_templates}/dataverse/.env.template {agent_local_path}/.env
+      ```
+
+      Fill in the required values:
+      ```dotenv
+      DATAVERSE_URL=https://{org_name}.crm.dynamics.com
+      TENANT_ID={azure_tenant_id}
+      SOLUTION_NAME={solution_unique_name}
+      ```
+
+      Add `.env` to `.gitignore` immediately:
+      ```bash
+      echo ".env" >> {agent_local_path}/.gitignore
+      git add .gitignore
+      git commit -m "chore: add .gitignore for .env"
+      ```
+
+      Confirm the agent project is ready for topic authoring or apply operations.

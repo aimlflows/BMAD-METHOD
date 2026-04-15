@@ -1,0 +1,97 @@
+name: agent-apply
+description: Push local agent changes to the Copilot Studio cloud draft without publishing
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: pre-apply-validation
+    description: Validate YAML syntax and required fields before pushing to cloud
+    action: |
+      Before applying changes, validate all modified YAML files:
+
+      **Syntax check:**
+      - All `.topic.yaml` files parse as valid YAML (no tabs, consistent indentation)
+      - All `kind:` values are recognized AdaptiveDialog node types
+      - No duplicate keys at the same level
+
+      **Required fields check:**
+      - `agent.mcs.yaml`: `name`, `description`, `orchestratorType` present and non-empty
+      - Each topic file: `kind: AdaptiveDialog`, `beginDialog` with at least one trigger
+      - All action `id` values are unique within each topic file
+
+      **Description quality (for generative agents):**
+      - `agent.mcs.yaml` description is at least 20 words and describes intent routing context
+      - Each tool description passes the routing quality criteria (specific, includes DO NOT USE cases)
+
+      Fix any issues before proceeding. Applying invalid YAML will fail with cryptic errors.
+
+  - name: preview-remote
+    description: Check for remote changes that may conflict with local edits
+    action: |
+      In the Copilot Studio VS Code extension:
+      1. Open Command Palette (Ctrl+Shift+P)
+      2. Run: `Copilot Studio: Get Remote`
+      3. Review the diff in the Output panel — note any topics modified remotely since last clone
+
+      If remote changes exist on topics you have also edited locally, resolve conflicts now
+      by merging manually or deciding which version takes precedence.
+      Remote changes made via the web portal are NOT automatically synced to local files.
+
+  - name: get-remote
+    description: Pull remote changes if needed and resolve conflicts
+    action: |
+      If the preview revealed remote changes that do not conflict with local edits:
+      1. Run: `Copilot Studio: Get Remote` (confirms pull)
+      2. Review updated local files in the topics/ directory
+      3. Merge any needed changes into your authored topics
+
+      If there are conflicts:
+      - Open each conflicting topic file side by side with the remote version
+      - Decide which actions to keep from each version
+      - Produce a merged version that satisfies both the remote state and local changes
+      - Stage the resolved file in git: `git add topics/{topic-name}.topic.yaml`
+
+      Commit the merge before applying:
+      ```bash
+      git commit -m "merge: resolve remote changes on {topic-name} before apply"
+      ```
+
+  - name: apply-changes
+    description: Push local changes to the cloud agent draft (does NOT publish)
+    action: |
+      Apply local changes to the Copilot Studio cloud draft:
+      1. Open Command Palette (Ctrl+Shift+P)
+      2. Run: `Copilot Studio: Apply`
+      3. Monitor the Output panel for progress messages
+      4. Wait for "Apply completed successfully" confirmation
+
+      **Important:** Apply pushes to the agent DRAFT only.
+      The agent is NOT published to channels — users cannot see these changes yet.
+      This is intentional: test the draft in the Copilot Studio test pane before publishing.
+
+      If apply fails:
+      - Check Output panel for specific error messages
+      - Common causes: invalid YAML syntax, duplicate IDs, missing required fields
+      - Fix the reported issue and re-run apply
+
+  - name: verify-apply
+    description: Confirm changes appear correctly in the cloud draft via Output panel and web portal
+    action: |
+      Verify the apply succeeded:
+
+      **Output panel check:**
+      - Confirm "Apply completed successfully" (or equivalent success message)
+      - No error or warning lines related to topic validation
+
+      **Web portal verification:**
+      1. Open Copilot Studio at https://copilotstudio.microsoft.com
+      2. Navigate to the agent
+      3. Open the Topics list — verify new/modified topics appear
+      4. Open the test pane and trigger the modified topic with a sample utterance
+      5. Confirm the conversation flow matches the authored YAML
+
+      After successful verification, commit the applied state to git:
+      ```bash
+      git add .
+      git commit -m "feat: apply {topic-name} to {agent-name} draft"
+      ```

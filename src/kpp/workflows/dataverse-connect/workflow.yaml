@@ -1,0 +1,191 @@
+name: dataverse-connect
+description: Set up a local Dataverse development environment with PAC CLI, Python SDK, Azure CLI, and MCP client registration
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-tools
+    description: Confirm required tools are installed — Python, PAC CLI, Azure CLI, .NET SDK, pip packages
+    action: |
+      Verify each required tool is installed and on PATH:
+
+      ```powershell
+      # Python 3.11+
+      python --version
+
+      # PAC CLI (Power Platform CLI)
+      pac --version
+
+      # Azure CLI
+      az --version
+
+      # .NET SDK (required by PAC CLI)
+      dotnet --version
+      ```
+
+      If any tool is missing, install before proceeding:
+      - PAC CLI: `dotnet tool install --global Microsoft.PowerApps.CLI.Tool`
+      - Azure CLI: https://docs.microsoft.com/cli/azure/install-azure-cli
+      - Python: https://python.org/downloads (3.11+ recommended)
+
+      Verify required Python packages are available:
+      ```powershell
+      pip show msal requests python-dotenv
+      ```
+
+      Install missing packages:
+      ```powershell
+      pip install msal requests python-dotenv
+      ```
+
+  - name: discover-environment
+    description: Authenticate PAC CLI and identify the target Dataverse environment
+    action: |
+      Create a PAC CLI auth profile for the target environment:
+      ```powershell
+      pac auth create --environment https://{org_name}.crm.dynamics.com
+      ```
+
+      List auth profiles to confirm it was created:
+      ```powershell
+      pac auth list
+      ```
+
+      Set the active profile if multiple exist:
+      ```powershell
+      pac auth select --index {profile_index}
+      ```
+
+      Verify the active environment:
+      ```powershell
+      pac org who
+      ```
+
+      Expected output includes:
+      - Friendly Name: {org display name}
+      - Environment URL: https://{org_name}.crm.dynamics.com
+      - User: {signed-in UPN}
+
+      Note the Environment URL and Tenant ID from the output — needed for .env setup.
+
+  - name: create-env-file
+    description: Create the .env file from the dataverse template with environment-specific values
+    action: |
+      Copy the Dataverse environment template:
+      ```powershell
+      Copy-Item bmad/src/kpp/templates/dataverse/.env.template .env
+      ```
+
+      Edit `.env` and fill in the values discovered in the previous step:
+      ```dotenv
+      DATAVERSE_URL=https://{org_name}.crm.dynamics.com
+      TENANT_ID={azure_tenant_id}
+      CLIENT_ID={app_registration_client_id}
+      CLIENT_SECRET={app_registration_client_secret}
+      SOLUTION_NAME={solution_unique_name}
+      ```
+
+      **To find TENANT_ID:**
+      ```powershell
+      az account show --query tenantId -o tsv
+      ```
+
+      **App registration (if using client credentials):**
+      - Azure Portal > Entra ID > App registrations > New registration
+      - Add Dataverse API permission: `user_impersonation` (delegated) or `Application.ReadWrite.All`
+      - Create a client secret and copy the value immediately
+
+      Add `.env` to `.gitignore`:
+      ```powershell
+      Add-Content .gitignore "`n.env"
+      ```
+
+  - name: scaffold-directories
+    description: Create the standard project directory structure and copy template files
+    action: |
+      Create the standard Dataverse project layout:
+      ```powershell
+      mkdir scripts, solutions, src, docs
+      ```
+
+      Copy relevant template files from the KPP module:
+      ```powershell
+      # Auth helper
+      Copy-Item bmad/src/kpp/templates/dataverse/auth.py src/auth.py
+
+      # MCP proxy (for MCP client registration)
+      Copy-Item bmad/src/kpp/templates/dataverse/mcp_proxy.py src/mcp_proxy.py
+
+      # MCP enable script
+      Copy-Item bmad/src/kpp/templates/dataverse/enable-mcp-client.py scripts/enable-mcp-client.py
+      ```
+
+      Verify the directory structure:
+      ```
+      {project_root}/
+      ├── .env                  # environment config (gitignored)
+      ├── scripts/              # automation scripts
+      │   └── enable-mcp-client.py
+      ├── solutions/            # PAC solution exports
+      ├── src/                  # Python source
+      │   ├── auth.py           # token acquisition
+      │   └── mcp_proxy.py      # MCP proxy
+      └── docs/                 # project documentation
+      ```
+
+  - name: verify-connection
+    description: Acquire an access token and run the WhoAmI API test to confirm connectivity
+    action: |
+      Run the auth helper to acquire a token and test the Dataverse connection:
+      ```powershell
+      python src/auth.py
+      ```
+
+      The auth.py script should:
+      1. Load `.env` variables
+      2. Acquire a token via MSAL (client credentials or device code flow)
+      3. Call `{DATAVERSE_URL}/api/data/v9.2/WhoAmI`
+      4. Print the response including `UserId`, `OrganizationId`, `BusinessUnitId`
+
+      Expected successful output:
+      ```json
+      {
+        "BusinessUnitId": "...",
+        "UserId": "...",
+        "OrganizationId": "..."
+      }
+      ```
+
+      If the call fails:
+      - 401 Unauthorized: Check CLIENT_ID, CLIENT_SECRET, TENANT_ID in .env
+      - 403 Forbidden: App registration lacks Dataverse API permissions
+      - Connection error: Verify DATAVERSE_URL format and network access
+
+  - name: configure-mcp
+    description: Register the Dataverse MCP client and add to Claude Code MCP configuration
+    action: |
+      Run the MCP client enablement script to register the MCP endpoint in Dataverse:
+      ```powershell
+      python scripts/enable-mcp-client.py
+      ```
+
+      This script calls the Dataverse MCP admin API to register the local client.
+      On success it outputs the MCP server URL and any required headers.
+
+      Register the MCP server with Claude Code:
+      ```powershell
+      claude mcp add dataverse-{org_name} `
+        --transport http `
+        --url {mcp_server_url} `
+        --header "Authorization: Bearer {token}"
+      ```
+
+      Verify the MCP server is registered:
+      ```powershell
+      claude mcp list
+      ```
+
+      Confirm `dataverse-{org_name}` appears in the list with status "connected".
+
+      Document the MCP server URL and registration command in `docs/mcp-setup.md`
+      for team members who need to replicate the setup.
