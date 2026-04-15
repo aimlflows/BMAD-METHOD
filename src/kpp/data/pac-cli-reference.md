@@ -204,3 +204,62 @@ LOCALAPPDATA=$(cmd.exe //c "echo %LOCALAPPDATA%" 2>/dev/null | tr -d '\r')
 curl -s "$URL" > /c/Users/me/tmp.json
 node -e "const d=JSON.parse(require('fs').readFileSync('C:/Users/me/tmp.json','utf8')); ..."
 ```
+
+## Copilot Agent Status
+
+Check the deployment and runtime status of a Copilot Studio agent in a specific environment:
+
+```powershell
+# Check status of all copilot agents in an environment
+pac copilot status --environment https://{org}.crm.dynamics.com
+
+# Check status of a specific copilot agent by name or ID
+pac copilot status --environment https://{org}.crm.dynamics.com --copilot "My Agent Name"
+```
+
+Use `pac copilot status` to verify that a Copilot Studio agent is published and active before testing integrations, or to diagnose why an agent is not responding in a given environment.
+
+## Adding Components to Solutions
+
+Use `pac solution add-solution-component` to add existing customization components to a solution without exporting and reimporting.
+
+```powershell
+# Add an entity (component type 1)
+pac solution add-solution-component --solution-unique-name "VitSDLCSecurity" --component-type 1 --component-id "vit_sdlcprojects"
+
+# Add a specific form (component type 24) by object ID
+pac solution add-solution-component --solution-unique-name "VitSDLCSecurity" --component-type 24 --component-id "00000000-0000-0000-0000-000000000001"
+
+# Add a specific view/saved query (component type 26) by object ID
+pac solution add-solution-component --solution-unique-name "VitSDLCSecurity" --component-type 26 --component-id "00000000-0000-0000-0000-000000000002"
+```
+
+### Component Type Codes
+
+| Code | Component Type |
+|------|---------------|
+| 1 | Entity (Table) |
+| 2 | Attribute (Column) |
+| 9 | OptionSet (Choice) |
+| 10 | Relationship |
+| 24 | SystemForm (Form) |
+| 26 | SavedQuery (View) |
+| 29 | Workflow (Cloud Flow) |
+| 300 | Canvas App |
+
+## Publisher Creation Rules
+
+**NEVER use the `"new"` prefix** when creating a publisher. The `"new"` prefix is reserved by Microsoft and will cause deployment conflicts and schema collisions.
+
+```powershell
+# CORRECT — use your organization's prefix
+pac solution init --publisher-name "Vituity" --publisher-prefix "vit" --outputDirectory ./src
+
+# CORRECT — another valid custom prefix
+pac solution init --publisher-name "Contoso" --publisher-prefix "con" --outputDirectory ./src
+
+# WRONG — "new" prefix is reserved by Microsoft
+pac solution init --publisher-name "NewPublisher" --publisher-prefix "new" --outputDirectory ./src
+```
+
+If you inherit a solution that uses the `"new"` prefix, create a new publisher with a proper prefix and migrate components before any new development.

@@ -156,3 +156,48 @@ async function loadRecords(entitySet, records, mapFn) {
   }
 }
 ```
+
+## Batch Operations
+
+Use `$batch` to send multiple operations in a single HTTP round-trip, reducing latency for bulk creates or updates.
+
+```bash
+curl -X POST "https://{org}.crm.dynamics.com/api/data/v9.2/\$batch" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN" \
+  -H "Content-Type: multipart/mixed;boundary=batch_AAA" \
+  -H "Accept: application/json" \
+  -d $'--batch_AAA\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\nPOST /api/data/v9.2/vit_sdlcprojects HTTP/1.1\r\nContent-Type: application/json\r\n\r\n{"vit_name": "Project Alpha"}\r\n--batch_AAA\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\nPOST /api/data/v9.2/vit_sdlcprojects HTTP/1.1\r\nContent-Type: application/json\r\n\r\n{"vit_name": "Project Beta"}\r\n--batch_AAA--'
+```
+
+**Prefer Python SDK `CreateMultiple`** over manual batch requests when available — it handles chunking, retries, and error parsing automatically.
+
+## Aggregation Queries ($apply)
+
+`$apply` enables server-side aggregation. **Not supported by the Python SDK** — use direct Web API calls.
+
+```bash
+# Count records grouped by status
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlcfindings?\$apply=groupby((vit_status),aggregate(%24count%20as%20count))" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+
+# Sum a numeric field grouped by project
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlcfindings?\$apply=groupby((vit_project),aggregate(vit_efforthours%20with%20sum%20as%20totaleffort))" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+
+# Filter then aggregate (filter must come before apply)
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlcfindings?\$apply=filter(vit_severity%20eq%20949930000)/groupby((vit_status),aggregate(%24count%20as%20count))" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+```
+
+## Error Code Reference
+
+| Error Code | Name | Cause | Recovery |
+|------------|------|-------|----------|
+| `0x80040216` | ObjectDoesNotExist | Record GUID not found | Verify GUID; check entity set name |
+| `0x80048d19` | DuplicateDetectionTriggered | Duplicate detection rule matched | Query for existing record first; use upsert |
+| `0x8004431a` | PicklistValueOutOfRange | Integer value not in OptionSet | Query OptionSet metadata to get valid values |
+| `0x80040220` | PrivilegeNotHeld | User lacks required security role privilege | Check security roles; use service account with correct role |
+| `0x80060891` | ThrottlingBurstLimitExceeded | Too many API calls in short window | Add delays between calls; use exponential backoff |
+| `0x80060892` | ThrottlingTimeExceeded | Sustained high request rate | Reduce concurrency; batch operations |
+| `0x80044350` | InvalidEntityName | Entity logical name not recognized | Check spelling; verify entity exists with EntityDefinitions API |
+| `0x8005F103` | ConcurrencyVersionMismatch | ETag mismatch on conditional update | Re-fetch record to get current ETag; retry PATCH |

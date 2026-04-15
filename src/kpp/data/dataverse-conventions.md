@@ -163,3 +163,69 @@ await EntityService.delete(recordId);
 | UI library | Manual (any) | shadcn/ui + TanStack Query |
 | Data layer | Standard Power Apps SDK | Custom data client (Dataverse, SharePoint, in-memory) |
 | Source access | Local (you build it) | Via `codeAppSourceUri` extraction |
+
+## Field Casing Rules
+
+| Property Type | Casing | Example |
+|---------------|--------|---------|
+| Structural columns | lowercase | `vit_name`, `vit_status` |
+| Navigation properties | Mixed case as defined | `vit_project_phases` |
+| Lookup value (in response) | `_fieldname_value` | `_vit_project_value` |
+| System fields | lowercase | `createdon`, `modifiedon`, `statecode` |
+| Formatted value annotation | As-is OData annotation | `@OData.Community.Display.V1.FormattedValue` |
+
+When using `$select` with lookup columns, use the `_fieldname_value` format to retrieve the GUID of the related record:
+
+```bash
+# Selecting a lookup field — use _fieldname_value format
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlcphases?\$select=vit_name,_vit_project_value" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+```
+
+The response will contain `_vit_project_value` as the related record GUID. To get the display name, add the formatted value annotation header:
+`Prefer: odata.include-annotations="OData.Community.Display.V1.FormattedValue"`
+
+## $expand Patterns
+
+### Custom Navigation (1:N parent → children)
+
+```bash
+# Expand child phases from a project record
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlcprojects(guid)?\$expand=vit_sdlcproject_vit_sdlcphases(\$select=vit_name,vit_status)" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+```
+
+### System Navigation (createdby, owninguser)
+
+```bash
+# Expand the user who created the record
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlcprojects(guid)?\$expand=createdby(\$select=fullname,internalemailaddress)" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+```
+
+### N:N Relationships (Web API only)
+
+```bash
+# Expand findings associated with a control (N:N)
+curl "https://{org}.crm.dynamics.com/api/data/v9.2/vit_sdlccontrols(guid)?\$expand=vit_sdlccontrol_vit_sdlcfindings(\$select=vit_name,vit_severity)" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN"
+```
+
+**Note:** N:N `$expand` via Web API is supported but the Python SDK (`dataverse-client`) does NOT support N:N expand. Use direct Web API calls for N:N relationship traversal.
+
+## Metadata Propagation Delay
+
+After creating entities, columns, or relationships via the metadata API, there is a **1–5 second delay** before the changes are visible to subsequent API calls.
+
+**Recovery steps:**
+
+1. **Wait and retry** — Add a 2–5 second sleep before the next metadata-dependent call.
+2. **Query EntityDefinitions to confirm** — Poll `EntityDefinitions?$filter=LogicalName eq '{name}'` until the entity appears.
+3. **Call PublishXml** — Force publish customizations to make changes active immediately:
+
+```bash
+curl -X POST "https://{org}.crm.dynamics.com/api/data/v9.2/PublishXml" \
+  -H "Authorization: Bearer $DATAVERSE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"ParameterXml": "<importexportxml><entities><entity>vit_newentity</entity></entities></importexportxml>"}'
+```
