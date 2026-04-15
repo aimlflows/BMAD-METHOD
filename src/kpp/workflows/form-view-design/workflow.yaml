@@ -1,0 +1,172 @@
+name: form-view-design
+description: Design Dataverse model-driven app forms and views with FormXml and FetchXml
+agent: pp-architect
+module: kpp
+
+steps:
+  - name: review-entity-design
+    description: Review entity fields, types, and relationships before designing forms and views
+    action: |
+      Load the entity design document from {planning_artifacts} (produced by the entity-design workflow).
+      For each entity being designed, confirm:
+      - All field logical names, display names, and attribute types
+      - Required vs optional fields
+      - Lookup relationships and their target entities
+      - Choice fields and their option set values
+      - Any calculated or rollup fields
+
+      If no entity design document exists, pause and run the entity-design workflow first.
+      Document a field inventory table before proceeding to form layout.
+
+  - name: design-form
+    description: Design FormXml layout with tabs, sections, and control classids per field type
+    action: |
+      Design the model-driven app main form using FormXml conventions.
+
+      FormXml hierarchy:
+      ```
+      <form>
+        <tabs>
+          <tab name="tab_general" labelid="..." expanded="true">
+            <columns>
+              <column width="100%">
+                <sections>
+                  <section name="section_header" labelid="...">
+                    <rows>
+                      <row>
+                        <cell id="..." labelid="..." rowspan="1" colspan="1">
+                          <control id="{field_logical_name}" classid="{classid}" datafieldname="{field_logical_name}" />
+                        </cell>
+                      </row>
+                    </rows>
+                  </section>
+                </sections>
+              </column>
+            </columns>
+          </tab>
+        </tabs>
+      </form>
+      ```
+
+      Control classids by field type:
+      - Text (Single/Multi-line):  {4273EDBD-AC1D-40d3-9FB2-095C621B552D}
+      - Number (Int/Decimal/Float): {C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}
+      - DateTime:                  {5B773807-9FB2-42DB-97C3-7A91EFF8ADFF}
+      - Lookup:                    {270BD3DB-D9AF-4782-9025-509E298DEC0A}
+      - Choice (OptionSet):        {3EF39988-22BB-4f0b-BBBE-64B5A3748AEE}
+      - Boolean (Two Options):     {B0C6723A-8503-4fd7-BB28-C8A06AC933C2}
+      - Currency:                  {533B9E00-756B-4312-95A0-DC888637AC78}
+      - Customer/Owner:            {270BD3DB-D9AF-4782-9025-509E298DEC0A}
+
+      Layout guidelines:
+      - Group related fields into sections with descriptive labels
+      - Place required fields in the first visible section
+      - Use a Header tab for key summary fields
+      - Use additional tabs for related entity grids (sub-grids)
+      - Lookups and choices should each occupy a full row for clarity
+
+      Produce the complete FormXml for each main form being designed.
+
+  - name: design-views
+    description: Design FetchXml queries and LayoutXml column definitions for entity views
+    action: |
+      Design at least the following views for each entity:
+      - Active records view (default)
+      - All records view
+      - My records view (where ownerid = current user)
+
+      View query types:
+      - 0 = Saved Query (Public View)
+      - 1 = Advanced Find
+      - 4 = Quick Find
+      - 64 = Associated View (sub-grid)
+
+      FetchXml template:
+      ```xml
+      <fetch version="1.0" output-format="xml-platform" mapping="logical" distinct="false">
+        <entity name="{entity_logical_name}">
+          <attribute name="{publisher_prefix}_name" />
+          <attribute name="{field1_logical_name}" />
+          <attribute name="{field2_logical_name}" />
+          <attribute name="statecode" />
+          <order attribute="{publisher_prefix}_name" descending="false" />
+          <filter type="and">
+            <condition attribute="statecode" operator="eq" value="0" />
+          </filter>
+        </entity>
+      </fetch>
+      ```
+
+      LayoutXml template:
+      ```xml
+      <grid name="resultset" object="1" jump="{publisher_prefix}_name" select="1" icon="1" preview="1">
+        <row name="result" id="{entity_logical_name}id">
+          <cell name="{publisher_prefix}_name" width="300" />
+          <cell name="{field1_logical_name}" width="150" />
+          <cell name="{field2_logical_name}" width="150" />
+          <cell name="statecode" width="100" />
+        </row>
+      </grid>
+      ```
+
+      For Quick Find views (type 4), add a `<filter>` block with `isquickfindfields="1"` on lookup attributes.
+      Produce FetchXml + LayoutXml pairs for each view defined.
+
+  - name: validate-xml
+    description: Validate FormXml hierarchy, classids, and FetchXml syntax
+    action: |
+      Validate each FormXml produced:
+      - Confirm hierarchy: form > tabs > tab > columns > column > sections > section > rows > row > cell > control
+      - Verify every control has a classid matching its field's attribute type (use the classid table from design-form)
+      - Confirm datafieldname matches the field's logical name exactly
+      - Ensure no duplicate control ids within the same form
+
+      Validate each FetchXml produced:
+      - Confirm entity name matches the entity logical name exactly
+      - All referenced attribute names must exist in the entity design
+      - Filter conditions use valid operator values (eq, ne, like, null, not-null, gt, lt, etc.)
+      - Order elements reference valid attributes
+
+      List any validation issues found and correct them before producing final output.
+
+  - name: produce-design
+    description: Output the complete form and view design document with FormXml and FetchXml/LayoutXml
+    output: "{planning_artifacts}/form-view-design-{entity_name}-{date}.md"
+    template: |
+      # Form and View Design: {entity_display_name}
+
+      ## Entity Summary
+      - Logical Name: {publisher_prefix}_{entity_name}
+      - Display Name: {entity_display_name}
+
+      ## Main Form: {entity_display_name} Information
+
+      ### FormXml
+      ```xml
+      <!-- Paste full FormXml here -->
+      ```
+
+      ## Views
+
+      ### Active {entity_display_name_plural} (Default View)
+      **Query Type:** 0
+      #### FetchXml
+      ```xml
+      <!-- Paste FetchXml here -->
+      ```
+      #### LayoutXml
+      ```xml
+      <!-- Paste LayoutXml here -->
+      ```
+
+      ### Quick Find View
+      **Query Type:** 4
+      #### FetchXml
+      ```xml
+      <!-- Paste Quick Find FetchXml here -->
+      ```
+
+      ## Validation Notes
+      - [ ] All classids verified against field types
+      - [ ] All attribute names match entity design
+      - [ ] FetchXml syntax validated

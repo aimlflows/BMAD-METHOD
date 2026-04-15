@@ -1,0 +1,295 @@
+name: custom-engine-create
+description: Scaffold and configure a Microsoft 365 Custom Engine Agent with full LLM control
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: choose-language
+    description: Select the implementation language for the custom engine agent
+    action: |
+      Choose the implementation language based on team skills and ecosystem fit:
+
+      TypeScript (recommended):
+      - Best ecosystem support in Teams AI Library (v2)
+      - Most Agents Toolkit samples are TypeScript
+      - Easiest integration with npm-based Azure Functions and Bot Framework
+      - Choose TypeScript unless there is a specific reason not to
+
+      Python:
+      - Use if the team's AI/ML stack is Python (LangChain, Semantic Kernel Python)
+      - Supported by Teams AI Library for Python
+      - Better for integrating data science pipelines and Hugging Face models
+
+      C#:
+      - Use if the team is a .NET shop or uses Semantic Kernel for .NET
+      - Fully supported, best for Azure Functions v4 (isolated worker model)
+      - Largest set of Azure SDK integrations
+
+      Document the chosen language and the primary reason for the choice.
+
+  - name: scaffold-project
+    description: Create the project using Teams Toolkit CLI, Agents Toolkit, or KPP templates
+    action: |
+      Scaffold the custom engine agent project using the chosen method:
+
+      Option A — Teams Toolkit (VS Code extension):
+      1. Teams Toolkit > Create New App > AI Agent > Custom Engine Agent
+      2. Select language (TypeScript / Python / C#)
+      3. Select "AI Chat Bot" or "With Actions" depending on tool use requirements
+      4. Name the project in kebab-case
+
+      Option B — Teams Toolkit CLI:
+      ```bash
+      # Install CLI
+      npm install -g @microsoft/teamsapp-cli
+
+      # Scaffold TypeScript project
+      teamsapp new --capability custom-copilot-agent-new --language TypeScript --folder ./{agent-name}
+
+      # Navigate and install dependencies
+      cd {agent-name} && npm install
+      ```
+
+      Option C — KPP templates (offline/restricted environments):
+      1. Copy the custom-engine-agent template from the KPP templates directory
+      2. Rename the project folder and update package.json
+
+      Expected project structure (TypeScript):
+      ```
+      {agent-name}/
+      ├── appPackage/
+      │   ├── manifest.json         (v1.21+, customEngineAgents array)
+      │   ├── color.png
+      │   └── outline.png
+      ├── src/
+      │   ├── app.ts                (Express HTTP server + Bot adapter)
+      │   ├── bot.ts                (ApplicationBuilder, prompt, tools)
+      │   └── tools/                (function handlers)
+      ├── env/
+      │   ├── .env.local
+      │   └── .env.dev
+      ├── teamsapp.yml
+      └── package.json
+      ```
+
+      Confirm the project structure before proceeding to LLM configuration.
+
+  - name: configure-llm
+    description: Set LLM endpoint and credentials in .env for Azure OpenAI, OpenAI, or custom endpoint
+    action: |
+      Configure the LLM backend in `env/.env.local` (local dev) and `env/.env.dev` (dev environment):
+
+      Azure OpenAI (recommended for enterprise / data-residency requirements):
+      ```
+      AZURE_OPENAI_API_KEY={your-api-key}
+      AZURE_OPENAI_ENDPOINT=https://{resource-name}.openai.azure.com/
+      AZURE_OPENAI_DEPLOYMENT_NAME={deployment-name}
+      AZURE_OPENAI_API_VERSION=2025-02-01-preview
+      ```
+
+      OpenAI (simplest for prototyping):
+      ```
+      OPENAI_API_KEY={your-api-key}
+      OPENAI_MODEL=gpt-4o
+      ```
+
+      Custom / self-hosted endpoint (OSS models, fine-tuned models):
+      ```
+      OPENAI_API_KEY=placeholder
+      OPENAI_ENDPOINT=https://{your-endpoint}/v1
+      OPENAI_MODEL={model-name}
+      ```
+
+      In `src/bot.ts`, configure the AI client to read from env:
+      ```typescript
+      const model = new OpenAIModel({
+        azureApiKey: process.env.AZURE_OPENAI_API_KEY,
+        azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT,
+        azureDefaultDeployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
+        azureApiVersion: process.env.AZURE_OPENAI_API_VERSION,
+        useSystemMessages: true,
+        logRequests: true, // disable in production
+      });
+      ```
+
+      Do NOT commit .env files with real credentials. Add all .env.* files to .gitignore.
+      Document the LLM backend chosen and any cost/rate-limit considerations.
+
+  - name: define-prompt
+    description: Define the ChatPrompt with system instructions and conversation state management
+    action: |
+      Create the prompt configuration in `src/prompts/chat/skprompt.txt`:
+      ```
+      You are {Agent Name}, an AI assistant for {Organization}.
+      {Full system instructions — same guidance as declarative-agent-create instructions field}
+      ```
+
+      Create the prompt config in `src/prompts/chat/config.json`:
+      ```json
+      {
+        "schema": 1.1,
+        "description": "{Agent description}",
+        "type": "completion",
+        "completion": {
+          "model": "gpt-4o",
+          "completion_type": "chat",
+          "include_history": true,
+          "include_input": true,
+          "max_input_tokens": 28000,
+          "max_tokens": 4096,
+          "temperature": 0.7,
+          "top_p": 1.0,
+          "presence_penalty": 0,
+          "frequency_penalty": 0
+        },
+        "augmentation": {
+          "augmentation_type": "tools"
+        }
+      }
+      ```
+
+      Configure conversation state in `src/bot.ts`:
+      ```typescript
+      const storage = new MemoryStorage(); // replace with BlobsStorage or CosmosDB for production
+      const app = new Application<ApplicationTurnState>({
+        storage,
+        ai: {
+          planner: new ActionPlanner({
+            model,
+            prompts,
+            defaultPrompt: 'chat',
+          }),
+        },
+      });
+      ```
+
+      For production, replace MemoryStorage with Azure Blob Storage or Cosmos DB to persist conversation history across restarts.
+
+  - name: register-tools
+    description: Register function tool definitions with JSON schema and handler implementations
+    action: |
+      Register tools (functions) that the LLM can call during a conversation turn.
+
+      In `src/bot.ts`, register each action handler:
+      ```typescript
+      app.ai.action('{action_name}', async (context, state, parameters) => {
+        // Handler implementation
+        const result = await yourServiceCall(parameters);
+        return JSON.stringify(result);
+      });
+      ```
+
+      Define tool schemas in `src/prompts/chat/config.json` under `augmentation.actions`:
+      ```json
+      "actions": [
+        {
+          "name": "{action_name}",
+          "description": "Concise description of what this function does and when the LLM should call it",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "{param_name}": {
+                "type": "string",
+                "description": "Description of this parameter"
+              }
+            },
+            "required": ["{param_name}"]
+          }
+        }
+      ]
+      ```
+
+      Best practices:
+      - Keep action descriptions precise — the LLM reads them to decide when to call the function
+      - Return structured JSON strings from handlers; the LLM will interpret them
+      - Handle errors in handlers and return a user-friendly error string rather than throwing
+      - Log all action calls for debugging (disable verbose logging in production)
+
+      Create one file per action in `src/tools/` for maintainability.
+
+  - name: configure-mcp
+    description: Configure McpClientPlugin if the agent needs to call an MCP server
+    action: |
+      If the agent integrates with an MCP server (e.g., the kyros-mcp server on port 8052):
+
+      Install the MCP client plugin:
+      ```bash
+      npm install @microsoft/teams-ai-mcp-client
+      ```
+
+      Configure in `src/bot.ts`:
+      ```typescript
+      import { McpClientPlugin } from '@microsoft/teams-ai-mcp-client';
+
+      const mcpPlugin = new McpClientPlugin({
+        serverUrl: process.env.MCP_SERVER_URL || 'http://localhost:8052',
+        // For SSE transport:
+        transport: 'sse',
+        // Optional: auth header for protected MCP servers
+        headers: {
+          Authorization: `Bearer ${process.env.MCP_API_KEY}`,
+        },
+      });
+
+      const app = new Application<ApplicationTurnState>({
+        storage,
+        ai: {
+          planner: new ActionPlanner({
+            model,
+            prompts,
+            defaultPrompt: 'chat',
+            plugins: [mcpPlugin],
+          }),
+        },
+      });
+      ```
+
+      Set in `env/.env.local`:
+      ```
+      MCP_SERVER_URL=http://localhost:8052
+      ```
+
+      The McpClientPlugin automatically discovers available MCP tools and registers them as callable actions.
+      Document all MCP tool IDs that will be exposed to the agent and verify they are accessible from the agent's network.
+
+  - name: configure-manifest
+    description: Configure manifest.json v1.21+ with customEngineAgents array referencing the bot ID
+    action: |
+      Edit `appPackage/manifest.json` to declare the custom engine agent:
+
+      Required manifest version and custom engine declaration:
+      ```json
+      {
+        "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.21/MicrosoftTeams.schema.json",
+        "manifestVersion": "1.21",
+        "version": "1.0.0",
+        "id": "{app-guid}",
+        "copilotAgents": {
+          "customEngineAgents": [
+            {
+              "type": "bot",
+              "id": "${{BOT_ID}}"
+            }
+          ]
+        },
+        "bots": [
+          {
+            "botId": "${{BOT_ID}}",
+            "scopes": ["personal", "team", "groupChat"],
+            "isNotificationOnly": false,
+            "supportsFiles": false
+          }
+        ]
+      }
+      ```
+
+      Critical constraint: the `customEngineAgents[].id` value MUST match the `botId` in the bots array.
+      `${{BOT_ID}}` is a Teams Toolkit variable substituted from the provisioned Azure Bot registration.
+
+      Also configure:
+      - `name.short` (≤30 chars), `name.full` (≤100 chars)
+      - `description.short` (≤80 chars), `description.full` (≤4000 chars)
+      - `developer.*` fields (name, websiteUrl, privacyUrl, termsOfUseUrl)
+      - `icons.color` (192x192), `icons.outline` (32x32 white+transparent)
+
+      Verify `manifestVersion` is "1.21" or higher — earlier versions do not support `customEngineAgents`.

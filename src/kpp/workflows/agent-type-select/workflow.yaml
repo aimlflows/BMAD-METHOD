@@ -1,0 +1,102 @@
+name: agent-type-select
+description: Evaluate and recommend the right agent type (Declarative vs Custom Engine) for a Power Platform project
+agent: pp-architect
+module: kpp
+
+steps:
+  - name: gather-requirements
+    description: Gather agent purpose, target users, and delivery channels
+    action: |
+      Ask the user to describe the agent they want to build:
+      - What is the primary purpose of this agent? (e.g., customer support, data lookup, process automation)
+      - Who are the target users? (internal employees, external customers, developers)
+      - Which channels must be supported? (Microsoft 365 Chat, Teams, SharePoint, custom web app, mobile, telephony)
+      - What data sources does the agent need to access? (SharePoint, Dataverse, external APIs, web)
+      - Does the agent need to take actions (write data, trigger flows) or only answer questions?
+      - Are there specific compliance or data-residency requirements?
+      Document answers to all questions before proceeding.
+
+  - name: evaluate-orchestration
+    description: Assess whether built-in LLM orchestration or a custom LLM loop is needed
+    action: |
+      Based on the gathered requirements, evaluate orchestration needs:
+
+      Built-in orchestration (Declarative Agent) is sufficient when:
+      - Tasks can be handled by a single prompt + RAG over a knowledge corpus
+      - No complex multi-step reasoning chains beyond what M365 Copilot provides
+      - Actions are bounded to ≤10 discrete API calls via plugin
+      - Response latency from cloud LLM is acceptable
+
+      Custom orchestration (Custom Engine Agent) is required when:
+      - The agent needs a fine-tuned or domain-specific model
+      - Complex conversation state or multi-turn planning is needed
+      - Streaming token-by-token responses are required
+      - Low-latency or on-premise LLM inference is mandated
+      - The agent integrates with non-Microsoft AI services (Azure OpenAI custom deploy, OSS models)
+      - Advanced tool-chaining beyond Copilot plugin limits is needed
+
+      Document the orchestration evaluation outcome with justification.
+
+  - name: check-licensing
+    description: Verify available licenses and their impact on agent type selection
+    action: |
+      Confirm which licenses are available in the tenant:
+      - Microsoft 365 Copilot: Required for Declarative Agents surfaced in M365 Chat/Teams Copilot
+      - Copilot Studio (per-session or per-user): Required for Copilot Studio-built agents and topics
+      - Azure subscription: Required for Custom Engine hosting on Azure Bot Service / Azure OpenAI
+      - Teams Premium: Needed for advanced Teams meeting intelligence features
+
+      Licensing constraints:
+      - Without M365 Copilot, Declarative Agents cannot be used in M365 Chat
+      - Copilot Studio has a 25K message/month free tier per tenant; evaluate session volume
+      - Azure hosting costs scale with compute; estimate monthly spend for Custom Engine
+
+      Document license status and any gaps that constrain agent type choices.
+
+  - name: check-hosting
+    description: Determine hosting model — managed, Azure, or on-premises
+    action: |
+      Evaluate hosting options:
+
+      Managed (Microsoft-hosted):
+      - Declarative Agents run entirely within Microsoft 365 infrastructure
+      - No deployment pipeline required beyond Teams App submission
+      - Data stays in M365 tenant boundary
+      - Limited customization of runtime environment
+
+      Azure-hosted:
+      - Custom Engine Agents deployed as Azure Bot Service + Azure App Service / Azure Functions
+      - Full control over LLM endpoint, scaling, and monitoring (App Insights)
+      - Supports hybrid: bot logic in Azure, knowledge in SharePoint/Dataverse
+      - Requires Bicep/ARM/Terraform for infra-as-code provisioning
+
+      On-premises:
+      - Requires Azure Bot Service as relay (Direct Line channel)
+      - Bot logic runs on internal servers
+      - Higher operational overhead; typically for strict data-residency requirements
+
+      Document the recommended hosting model with constraints noted.
+
+  - name: recommend
+    description: Apply decision matrix and present recommendation with trade-offs
+    action: |
+      Apply the following decision matrix:
+
+      | Criterion                        | Declarative Agent | Custom Engine Agent |
+      |----------------------------------|:-----------------:|:-------------------:|
+      | M365 Copilot license available   | Required          | Not required        |
+      | Custom LLM / fine-tuned model    | Not supported     | Supported           |
+      | ≤10 plugin actions needed        | Ideal             | Possible            |
+      | Complex multi-step reasoning     | Limited           | Full control        |
+      | Azure hosting flexibility        | Not applicable    | Full control        |
+      | Time-to-deploy                   | Fast (days)       | Moderate (weeks)    |
+      | Operational overhead             | Low               | Higher              |
+
+      Present a clear recommendation:
+      1. State the recommended agent type (Declarative Agent or Custom Engine Agent)
+      2. List the top 3 reasons for this recommendation based on the gathered data
+      3. Describe the main trade-offs the team accepts with this choice
+      4. Suggest the next workflow to follow:
+         - Declarative Agent path → run `declarative-agent-create` then `declarative-agent-deploy`
+         - Custom Engine path → run `custom-engine-create` then `custom-engine-deploy`
+         - If form/view work is needed → run `form-view-design`

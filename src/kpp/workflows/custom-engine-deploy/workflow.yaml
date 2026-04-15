@@ -1,0 +1,202 @@
+name: custom-engine-deploy
+description: Test locally, deploy to Azure, and publish a Microsoft 365 Custom Engine Agent
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: local-test
+    description: Test the agent locally using the Agents Playground test tool
+    action: |
+      Use the Microsoft Teams App Test Tool (Agents Playground) for local testing without a Teams tenant:
+
+      Install the test tool:
+      ```bash
+      npm install @microsoft/teams-app-test-tool --save-dev
+      # or globally:
+      npm install -g @microsoft/teams-app-test-tool
+      ```
+
+      Add a script to package.json:
+      ```json
+      "scripts": {
+        "test:local": "teamsapptester start"
+      }
+      ```
+
+      Start the local test environment:
+      ```bash
+      # Terminal 1: start the bot server
+      npm run dev
+
+      # Terminal 2: start the test tool
+      npm run test:local
+      ```
+
+      The Agents Playground opens at http://localhost:56150 in your browser.
+      It simulates the Microsoft 365 Chat experience without requiring a tenant or sideloading.
+
+      Local test checklist:
+      - [ ] Bot server starts without errors on configured port (default 3978)
+      - [ ] Agents Playground connects to bot (check console for "Bot is running" message)
+      - [ ] Agent responds to greeting message
+      - [ ] Tool/action calls execute successfully (check server logs for action handler invocations)
+      - [ ] Conversation history is maintained across multiple turns
+      - [ ] Error handling returns graceful messages (not stack traces)
+      - [ ] MCP tool calls resolve correctly (if McpClientPlugin is configured)
+
+      Fix all issues found before proceeding to Teams testing.
+
+  - name: teams-test
+    description: Test in Teams by provisioning an Azure Bot and using DevTunnel for local-to-cloud bridge
+    action: |
+      Test the agent in a real Microsoft 365 / Teams environment using a Dev Tunnel:
+
+      Step 1 — Start DevTunnel:
+      ```bash
+      # Install DevTunnel CLI if not present
+      winget install Microsoft.DevTunnel
+
+      # Login and create a persistent tunnel
+      devtunnel login
+      devtunnel create {tunnel-name} --allow-anonymous
+      devtunnel port create {tunnel-name} --port-number 3978
+      devtunnel host {tunnel-name}
+      ```
+      Note the public HTTPS URL (e.g., https://{id}.devtunnels.ms).
+
+      Step 2 — Provision Azure Bot:
+      Via Teams Toolkit:
+      1. In VS Code, Teams Toolkit > Lifecycle > Provision
+      2. Select "dev" environment
+      3. Toolkit creates an Azure Bot Service resource and registers the bot endpoint as `{devtunnel-url}/api/messages`
+
+      Via CLI:
+      ```bash
+      teamsapp provision --env dev
+      ```
+
+      Step 3 — Sideload to Teams:
+      Via Teams Toolkit:
+      1. Teams Toolkit > Lifecycle > Deploy (deploys code)
+      2. Teams Toolkit > Lifecycle > Publish > Sideload (installs to your personal Teams)
+
+      Via CLI:
+      ```bash
+      teamsapp deploy --env dev
+      teamsapp publish --env dev
+      ```
+
+      Teams test checklist:
+      - [ ] App appears in Teams "Apps" under "Built for your org" or "Uploaded for me"
+      - [ ] Agent is selectable in the Copilot agent picker in Teams
+      - [ ] Prompts return correct, grounded responses
+      - [ ] Action/tool calls complete without timeout (≤10s recommended)
+      - [ ] Streaming responses display progressively (if streaming is enabled)
+
+  - name: cloud-deploy
+    description: Provision Azure infrastructure via Bicep, deploy code, and update the bot endpoint
+    action: |
+      Deploy the agent to Azure for production or staging environments:
+
+      Step 1 — Provision Azure infrastructure:
+      Teams Toolkit generates Bicep templates in `infra/`. Review and provision:
+      ```bash
+      teamsapp provision --env {prod|staging}
+      ```
+      Resources provisioned (default):
+      - Azure Bot Service (S1 tier recommended for production)
+      - Azure App Service Plan + Web App (or Azure Functions consumption plan)
+      - Application Insights (for monitoring and logging)
+
+      For custom Bicep (if modifying the generated templates):
+      ```bash
+      az deployment group create \
+        --resource-group {rg-name} \
+        --template-file infra/azure.bicep \
+        --parameters infra/azure.parameters.{env}.json
+      ```
+
+      Step 2 — Deploy application code:
+      ```bash
+      teamsapp deploy --env {prod|staging}
+      ```
+      This builds and deploys the bot code to the provisioned Azure Web App or Function App.
+
+      Step 3 — Update bot messaging endpoint:
+      Verify the Azure Bot Service messaging endpoint is set to the production URL:
+      ```bash
+      az bot update \
+        --name {bot-name} \
+        --resource-group {rg-name} \
+        --endpoint "https://{app-service-name}.azurewebsites.net/api/messages"
+      ```
+
+      Step 4 — Verify deployment:
+      - Test the production endpoint with a direct HTTP POST to /api/messages using Bot Framework Emulator
+      - Check Application Insights for incoming requests and any exceptions
+      - Confirm environment variables / Key Vault references are correctly configured in the App Service
+
+      Document the production bot endpoint URL and the Azure resource group name.
+
+  - name: publish
+    description: Publish the agent by sideloading, uploading to org catalog, or submitting to the Teams Store
+    action: |
+      Choose the publication path based on the intended audience:
+
+      Path 1 — Sideload (developer / limited testing):
+      ```bash
+      teamsapp publish --env dev
+      ```
+      Available only to the developer who sideloaded. Not visible to other users.
+
+      Path 2 — Organization catalog (internal users):
+      1. Build the production app package:
+         ```bash
+         teamsapp package --env prod
+         # Output: build/appPackage/appPackage.prod.zip
+         ```
+      2. Upload in Teams Admin Center:
+         - Go to https://admin.teams.microsoft.com > Teams apps > Manage apps
+         - Click "Upload" and select the .zip
+         - Set availability (all users or specific groups)
+      3. Users see the agent in their Copilot agent picker automatically (if pre-installed policy is set)
+
+      Path 3 — Microsoft Teams Store (public, external users):
+      Submit through Partner Center and satisfy all 7 Copilot UX requirements:
+
+      1. AI-generated content label
+         - Every response must display a "Generated by AI" or equivalent disclosure label
+         - Verify the label appears in Teams Copilot and M365 Chat surfaces
+
+      2. User feedback mechanism
+         - Include thumbs up / thumbs down feedback on each response
+         - Feedback data should be captured for quality improvement
+
+      3. Citations and references
+         - Ground responses with source citations when using knowledge retrieval
+         - Each cited source must link to the original document or URL
+
+      4. Streaming responses
+         - Agent must stream tokens progressively (not send a single delayed response)
+         - Implement streaming via Bot Framework's SendActivityAsync with streaming activity type
+
+      5. Suggested prompts (minimum 3)
+         - Provide at least 3 starter prompts in the manifest or conversation welcome card
+         - Prompts should demonstrate the agent's primary use cases
+
+      6. Follow-up suggestions (minimum 2 per response)
+         - After each response, suggest at least 2 relevant follow-up questions
+         - Implement via Adaptive Card suggested actions or Teams AI Library suggestedActions
+
+      7. Sensitivity labels support
+         - If the agent handles M365 content, respect and display sensitivity labels from source documents
+         - Do not expose content the user lacks permission to see
+
+      Pre-Store submission checklist:
+      - [ ] All 7 UX requirements verified in a production tenant
+      - [ ] App validation passed: `teamsapp validate --env prod`
+      - [ ] Privacy URL and Terms of Use URL are live
+      - [ ] Store listing assets ready (screenshots, description, category)
+      - [ ] Partner Center account active and publisher profile verified
+
+      Document the chosen publication path and any Store submission reference numbers.

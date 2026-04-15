@@ -1,0 +1,116 @@
+name: declarative-agent-deploy
+description: Package, test, debug, and distribute a Microsoft 365 Declarative Agent
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: provision
+    description: Package the agent app and sideload it to the tenant via Agents Toolkit
+    action: |
+      Use Teams Toolkit to package and provision the declarative agent:
+
+      From VS Code (Teams Toolkit extension):
+      1. Open the project created by the declarative-agent-create workflow
+      2. Click "Teams Toolkit" in the Activity Bar
+      3. Under "Lifecycle", click "Provision" — this creates:
+         - A Teams App registration in the Developer Portal
+         - A .zip package under `build/appPackage/`
+      4. Confirm the provisioning output shows no errors
+
+      From CLI (alternative):
+      ```bash
+      # Install Teams Toolkit CLI if needed
+      npm install -g @microsoft/teamsapp-cli
+
+      # Provision to dev environment
+      teamsapp provision --env dev
+      ```
+
+      The provisioning step sideloads the app to your M365 tenant for testing.
+      The app will appear as a custom app in the Microsoft 365 admin catalog (pending admin approval for org-wide).
+
+      Note: Sideloading requires the tenant admin to have enabled custom app uploads in the Teams Admin Center.
+      Confirm sideload is allowed before proceeding; if not, coordinate with the tenant admin.
+
+  - name: test-agent
+    description: Test the agent in Microsoft 365 Chat or Teams Copilot
+    action: |
+      Test the sideloaded agent via the web client (no Teams desktop install needed):
+
+      Option A — Microsoft 365 Chat (recommended):
+      1. Navigate to https://m365.cloud.microsoft/chat
+      2. Click the agent picker icon (compass or grid icon in chat sidebar)
+      3. Locate your sideloaded agent by name
+      4. Click the agent to start a conversation scoped to it
+      5. Test at least 3 prompts that exercise core capabilities
+
+      Option B — Teams desktop:
+      1. Open Teams, go to "Apps" and search for your agent by name
+      2. Select "Add to Copilot" and confirm
+      3. Open Copilot in Teams and select the agent from the agent picker
+
+      Test checklist:
+      - [ ] Agent appears in the agent picker
+      - [ ] Agent responds with correct persona/tone from instructions
+      - [ ] Knowledge sources return relevant grounded results
+      - [ ] Plugin actions trigger correctly (if configured)
+      - [ ] Agent gracefully handles out-of-scope questions
+      - [ ] Response length and format matches instructions
+
+      Document test prompts and actual responses for review.
+
+  - name: enable-debug
+    description: Enable developer debug mode to inspect function matching and plugin calls
+    action: |
+      Enable debug mode to see how Copilot interprets prompts and selects agent functions:
+
+      In Microsoft 365 Chat or Teams Copilot:
+      1. Append `-developer on` to any prompt to enable debug mode for that session
+         Example: "What are our current open cases? -developer on"
+      2. Debug cards appear below each response showing:
+         - Which agent was selected
+         - Which function(s) were matched and called
+         - The function input parameters sent
+         - The raw function output returned
+         - Confidence score for function selection
+
+      Interpret debug output:
+      - If function is not matched: the prompt didn't match the function description — improve `description_for_model` in plugin.json
+      - If wrong function is matched: function descriptions are too similar — make them more distinct
+      - If function is matched but returns empty: verify the API endpoint is accessible and auth is correct
+      - If agent is not selected: the agent's manifest description may not match the test prompt intent
+
+      To turn off debug mode: append `-developer off` to a prompt.
+
+      Document any function matching issues found and the description changes made.
+
+  - name: distribute
+    description: Distribute the agent to the organization or publish publicly
+    action: |
+      Choose the distribution method based on the target audience:
+
+      Option A — Organization distribution via Teams Admin Center (TAC):
+      1. Go to https://admin.teams.microsoft.com
+      2. Navigate to "Teams apps" > "Manage apps"
+      3. Click "Upload" and upload the .zip from `build/appPackage/`
+      4. Set availability: specific users/groups, or all users
+      5. Users will see the agent in their Copilot agent picker automatically (no manual install needed if pre-installed)
+      6. App updates: upload a new .zip with an incremented `version` in manifest.json
+
+      Option B — Public distribution via Microsoft Partner Center:
+      1. Ensure the app passes all 7 Copilot UX requirements (see custom-engine-deploy workflow for the full checklist — same requirements apply)
+      2. Create a Partner Center account at https://partner.microsoft.com
+      3. Go to "Marketplace offers" > "Office store"
+      4. Submit the .zip package with store listing metadata
+      5. Microsoft review takes 5–10 business days
+      6. After approval, the agent appears in the Microsoft AppSource and Teams Store
+
+      Pre-distribution checklist:
+      - [ ] manifest.json version incremented from dev testing
+      - [ ] All URLs in manifest.json are production (not localhost/dev tunnel)
+      - [ ] Icons (color.png 192x192, outline.png 32x32) meet spec
+      - [ ] Privacy URL and Terms of Use URL are live and correct
+      - [ ] Agent tested in production environment (not just dev)
+      - [ ] Admin consent granted for any required Graph permissions
+
+      Document the chosen distribution method and the resulting app ID for tracking.

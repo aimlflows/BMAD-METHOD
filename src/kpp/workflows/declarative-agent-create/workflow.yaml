@@ -1,0 +1,211 @@
+name: declarative-agent-create
+description: Scaffold, configure, and author a Microsoft 365 Declarative Agent
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: scaffold-project
+    description: Create the project structure using Agents Toolkit or KPP templates
+    action: |
+      Choose the scaffolding method based on available tooling:
+
+      Option A — Agents Toolkit (VS Code extension, recommended):
+      1. Open VS Code, install "Teams Toolkit" extension (v5.10+)
+      2. Teams Toolkit > Create New App > Copilot Extension > Declarative Agent
+      3. Select "No plugin" for a basic agent, or "With plugin" if API actions are needed
+      4. Choose TypeScript as the project language
+
+      Option B — KPP templates (if Agents Toolkit is unavailable):
+      1. Copy the declarative-agent template from the KPP templates directory
+      2. Rename the project folder to match the agent name in kebab-case
+      3. Update package.json with the correct project name and version
+
+      Resulting project structure:
+      ```
+      {agent-name}/
+      ├── appPackage/
+      │   ├── manifest.json
+      │   ├── declarativeAgent.json
+      │   ├── color.png          (192x192)
+      │   └── outline.png        (32x32)
+      ├── env/
+      │   ├── .env.dev
+      │   └── .env.local
+      └── teamsapp.yml
+      ```
+
+      Confirm the project structure matches before proceeding.
+
+  - name: configure-manifest
+    description: Configure the Teams app manifest with app ID, developer info, and icons
+    action: |
+      Edit `appPackage/manifest.json`:
+
+      Required fields:
+      - `$schema`: "https://developer.microsoft.com/json-schemas/teams/v1.21/MicrosoftTeams.schema.json"
+      - `manifestVersion`: "1.21" (minimum for Declarative Agents)
+      - `version`: semantic version, start at "1.0.0"
+      - `id`: generate a new GUID with `node -e "console.log(require('crypto').randomUUID())"`
+      - `name.short`: ≤30 characters, user-facing display name
+      - `name.full`: ≤100 characters
+      - `description.short`: ≤80 characters
+      - `description.full`: ≤4000 characters
+      - `developer.name`: your organization name
+      - `developer.websiteUrl`: valid HTTPS URL
+      - `developer.privacyUrl`: valid HTTPS URL
+      - `developer.termsOfUseUrl`: valid HTTPS URL
+      - `icons.color`: "color.png" (192x192 px)
+      - `icons.outline`: "outline.png" (32x32 px, white + transparent)
+      - `copilotAgents.declarativeAgents`: array referencing declarativeAgent.json
+
+      Reference to declarative agent definition:
+      ```json
+      "copilotAgents": {
+        "declarativeAgents": [
+          {
+            "id": "declarativeAgent",
+            "file": "declarativeAgent.json"
+          }
+        ]
+      }
+      ```
+
+      Verify all URLs are reachable. Replace all placeholder values before proceeding.
+
+  - name: write-agent-definition
+    description: Author the declarativeAgent.json with name, description, and system instructions
+    action: |
+      Edit `appPackage/declarativeAgent.json`:
+
+      ```json
+      {
+        "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json",
+        "version": "v1.4",
+        "name": "{Agent Display Name}",
+        "description": "{Short description shown to users in Copilot}",
+        "instructions": "{Full system prompt — see below}"
+      }
+      ```
+
+      Instructions field guidelines (treat it as a system prompt):
+      - Maximum 8,000 characters
+      - Write in second person ("You are an assistant that...")
+      - Define the agent's role, tone, and scope clearly
+      - List what the agent CAN and CANNOT do
+      - Include response format preferences (bullet points, tables, code blocks)
+      - Add example interaction patterns if helpful
+      - Specify what to do when information is not found in knowledge sources
+
+      Example instruction structure:
+      ```
+      You are {Agent Name}, an AI assistant for {Organization} that helps users with {primary purpose}.
+
+      ## Your role
+      {2-3 sentences on what the agent does}
+
+      ## What you can help with
+      - {capability 1}
+      - {capability 2}
+
+      ## What you should not do
+      - Do not answer questions outside of {scope}
+      - Do not make up information; if unsure, say so
+
+      ## Response format
+      {formatting preferences}
+      ```
+
+      Confirm the instructions are under 8,000 characters using:
+      `node -e "console.log(JSON.parse(require('fs').readFileSync('appPackage/declarativeAgent.json')).instructions.length)"`
+
+  - name: configure-capabilities
+    description: Configure knowledge and capability sources for the agent
+    action: |
+      Add a `capabilities` array to declarativeAgent.json to configure what the agent can access.
+
+      Available capability types and their licensing requirements:
+
+      Web search (no extra license):
+      ```json
+      { "name": "WebSearch" }
+      ```
+
+      OneDrive and SharePoint content (requires M365 Copilot):
+      ```json
+      {
+        "name": "OneDriveAndSharePoint",
+        "items_by_url": [
+          { "url": "https://{tenant}.sharepoint.com/sites/{site}" }
+        ]
+      }
+      ```
+
+      Microsoft Graph Connectors (requires M365 Copilot):
+      ```json
+      {
+        "name": "GraphConnectors",
+        "connections": [
+          { "connection_id": "{connector-id}" }
+        ]
+      }
+      ```
+
+      Dataverse / Model-Driven Apps (requires Copilot Studio license):
+      ```json
+      { "name": "Dataverse" }
+      ```
+
+      Licensing reminders:
+      - M365 Copilot license required for OneDriveAndSharePoint and GraphConnectors
+      - Copilot Studio per-user or per-session license required for Dataverse capability
+      - WebSearch is included with base Declarative Agent capability
+
+      Only add capabilities for which the tenant has valid licenses. Document any capability gaps.
+
+  - name: configure-actions
+    description: Configure plugins and OpenAPI/MCP actions for the agent (max 10 actions)
+    action: |
+      If the agent needs to call external APIs or MCP servers, add an `actions` array to declarativeAgent.json.
+      Maximum 10 actions per declarative agent.
+
+      Action reference format:
+      ```json
+      "actions": [
+        {
+          "id": "action_{name}",
+          "file": "plugin.json"
+        }
+      ]
+      ```
+
+      Create `appPackage/plugin.json` for API plugin actions:
+      ```json
+      {
+        "$schema": "https://developer.microsoft.com/json-schemas/copilot/plugin/v2.2/schema.json",
+        "schema_version": "v2.2",
+        "name_for_human": "{Plugin Display Name}",
+        "description_for_human": "{What this plugin does}",
+        "description_for_model": "{Detailed description for LLM to understand when to use this plugin}",
+        "auth": { "type": "None" },
+        "api": {
+          "type": "openapi",
+          "url": "openapi.json"
+        },
+        "functions": [
+          {
+            "name": "{operation_id}",
+            "description": "{What this function does and when to call it}"
+          }
+        ]
+      }
+      ```
+
+      Authentication options for `auth` field:
+      - `{ "type": "None" }` — public/anonymous API
+      - `{ "type": "OAuthPluginVault" }` — OAuth2 with Teams vault storage
+      - `{ "type": "ApiKeyPluginVault" }` — API key with Teams vault storage
+
+      For MCP server integration, reference the MCP server URL in the api.url field using the MCP OpenAPI adapter.
+
+      Ensure the total number of function definitions across all actions does not exceed 10.
+      Document each action's purpose and the auth method selected.
