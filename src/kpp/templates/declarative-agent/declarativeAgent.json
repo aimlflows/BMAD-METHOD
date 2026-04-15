@@ -1,0 +1,27 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.6/schema.json",
+  "version": "v1.6",
+  "name": "{{AGENT_NAME}}",
+  "description": "{{AGENT_DESCRIPTION}}",
+  "instructions": "{{INSTRUCTIONS_MAX_8000_CHARS}}",
+  "capabilities": [
+    {
+      "name": "WebSearch"
+    }
+  ],
+  "conversation_starters": [
+    {
+      "title": "Get started",
+      "text": "What can you help me with?"
+    },
+    {
+      "title": "{{STARTER_2_TITLE}}",
+      "text": "{{STARTER_2_TEXT}}"
+    },
+    {
+      "title": "{{STARTER_3_TITLE}}",
+      "text": "{{STARTER_3_TEXT}}"
+    }
+  ],
+  "actions": []
+}

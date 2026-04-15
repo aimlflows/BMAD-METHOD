@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: "{{API_TITLE}}"
+  description: "{{API_DESCRIPTION}}"
+  version: 1.0.0
+servers:
+  - url: "{{API_BASE_URL}}"
+    description: Production server
+paths:
+  /{{RESOURCE_PATH}}:
+    get:
+      operationId: {{FUNCTION_NAME}}
+      summary: "{{OPERATION_SUMMARY}}"
+      description: "{{OPERATION_DESCRIPTION}}"
+      parameters:
+        - name: query
+          in: query
+          description: Search query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string

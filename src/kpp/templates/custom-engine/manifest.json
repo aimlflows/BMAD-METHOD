@@ -1,0 +1,20 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.21/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.21",
+  "version": "1.0.0",
+  "id": "{{APP_ID}}",
+  "developer": {
+    "name": "{{DEVELOPER_NAME}}",
+    "websiteUrl": "https://{{DEVELOPER_DOMAIN}}",
+    "privacyUrl": "https://{{DEVELOPER_DOMAIN}}/privacy",
+    "termsOfUseUrl": "https://{{DEVELOPER_DOMAIN}}/terms"
+  },
+  "name": { "short": "{{AGENT_SHORT_NAME}}", "full": "{{AGENT_FULL_NAME}}" },
+  "description": { "short": "{{AGENT_SHORT_DESCRIPTION}}", "full": "{{AGENT_FULL_DESCRIPTION}}" },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#4464ee",
+  "bots": [{ "botId": "{{BOT_ID}}", "scopes": ["personal"], "needsChannelSelector": false, "isNotificationOnly": false }],
+  "copilotAgents": {
+    "customEngineAgents": [{ "id": "{{BOT_ID}}", "type": "bot", "disclaimer": { "text": "This agent uses AI. Responses may not be accurate." } }]
+  }
+}
