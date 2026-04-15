@@ -40,3 +40,45 @@ steps:
       - Import: Solution appears in `pac solution list`
       - Export: .zip file created in export directory
       - Full: Git status shows unpacked changes
+
+  - name: post-import-validation
+    description: Validate the imported solution
+    action: |
+      After import, run validation queries:
+
+      **Table existence:**
+      ```bash
+      curl "https://{org}.crm.dynamics.com/api/data/v9.2/EntityDefinitions?\$filter=LogicalName eq '{entity_name}'&\$select=LogicalName,EntitySetName" \
+        -H "Authorization: Bearer $DATAVERSE_TOKEN"
+      ```
+
+      **Form publication:**
+      ```bash
+      curl "https://{org}.crm.dynamics.com/api/data/v9.2/systemforms?\$filter=objecttypecode eq '{entity_name}' and type eq 2&\$select=name,formid" \
+        -H "Authorization: Bearer $DATAVERSE_TOKEN"
+      ```
+
+      **View existence:**
+      ```bash
+      curl "https://{org}.crm.dynamics.com/api/data/v9.2/savedqueries?\$filter=returnedtypecode eq '{entity_name}'&\$select=name,savedqueryid" \
+        -H "Authorization: Bearer $DATAVERSE_TOKEN"
+      ```
+
+  - name: check-agent-status
+    description: Check Copilot agent deployment if applicable
+    action: |
+      If the solution contains Copilot Studio agents:
+      ```powershell
+      pac copilot status --environment {env-id} --copilot {copilot-id}
+      ```
+      Wait for deployment to complete before testing.
+
+  - name: import-error-reference
+    description: Reference for common import errors
+    action: |
+      Common import errors and recovery:
+      - **Missing dependency:** Install dependent solution first
+      - **Duplicate component:** Component already exists — use upgrade import
+      - **Schema mismatch:** Check solution version, verify entity compatibility
+      - **Privilege error:** Ensure importing user has System Administrator role
+      Reference data/web-api-patterns.md error code table for Dataverse errors.

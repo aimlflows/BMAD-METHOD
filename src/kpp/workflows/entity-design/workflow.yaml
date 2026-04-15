@@ -63,3 +63,30 @@ steps:
       ## Choice Fields
       | Field | Option Set Values |
       |-------|-------------------|
+
+  - name: design-form
+    description: Design the main form for this entity
+    action: |
+      Design the FormXml layout:
+      - Map fields to tabs and sections
+      - Assign control classids per field type
+      Reference data/form-view-patterns.md for classid table.
+      Consider creating a separate form-view-design (FV) workflow for complex forms.
+
+  - name: design-default-view
+    description: Design the default public view
+    action: |
+      Design a FetchXml query and LayoutXml for the default view:
+      - Select the most important columns for the grid
+      - Add a statecode filter (active records only)
+      - Set appropriate column widths
+      Reference data/form-view-patterns.md for XML patterns.
+
+  - name: add-to-solution
+    description: Add entity to solution
+    action: |
+      Add the entity to the target solution:
+      ```powershell
+      pac solution add-solution-component --solutionUniqueName "{solution_name}" \
+        --component "{entity_logical_name}" --componentType 1
+      ```
