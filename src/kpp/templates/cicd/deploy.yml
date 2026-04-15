@@ -1,0 +1,49 @@
+name: Deploy Power Platform Solution
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Pack and Import Solution
+    runs-on: ubuntu-latest
+
+    env:
+      SOLUTION_NAME: ${{ vars.SOLUTION_NAME }}
+      ENVIRONMENT_URL: ${{ vars.ENVIRONMENT_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PAC CLI
+        uses: microsoft/powerplatform-actions/actions/install-pac@v1
+
+      - name: Authenticate to Power Platform
+        uses: microsoft/powerplatform-actions/actions/who-am-i@v1
+        with:
+          environment-url: ${{ env.ENVIRONMENT_URL }}
+          app-id: ${{ secrets.CLIENT_ID }}
+          client-secret: ${{ secrets.CLIENT_SECRET }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+
+      - name: Pack solution
+        uses: microsoft/powerplatform-actions/actions/pack-solution@v1
+        with:
+          solution-folder: src/${{ env.SOLUTION_NAME }}
+          solution-file: out/${{ env.SOLUTION_NAME }}.zip
+          solution-type: Unmanaged
+
+      - name: Import solution
+        uses: microsoft/powerplatform-actions/actions/import-solution@v1
+        with:
+          environment-url: ${{ env.ENVIRONMENT_URL }}
+          app-id: ${{ secrets.CLIENT_ID }}
+          client-secret: ${{ secrets.CLIENT_SECRET }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          solution-file: out/${{ env.SOLUTION_NAME }}.zip
+          force-overwrite: true
+          publish-changes: true
