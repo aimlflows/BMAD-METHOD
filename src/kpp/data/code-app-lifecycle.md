@@ -139,3 +139,36 @@ If `codeAppSourceUri` is missing, the app is NOT a Code App (e.g., classic Canva
 |-----|-----|------|-----------|
 | SDLC Security Findings | `7b89dab0-750f-40ae-86d9-527c4ee3443d` | PAC-scaffolded | `sdlc-security-app/` |
 | C2 Command Center (PIC) | `0f075d1a-bb6d-46ca-a645-9cb6f5586524` | Copilot-built | `pic-command-center/` |
+
+## Connector Awareness
+
+Code Apps connect to data sources via Power Platform connectors. See `code-app-connectors.md` for full reference.
+
+### Connector-First Rule
+
+**Always use Power Platform connectors, never direct API calls.** Code Apps run in a sandboxed environment that blocks direct HTTP requests to most external APIs. Use the appropriate connector instead:
+
+| Need | Use Connector |
+|------|---------------|
+| Microsoft Teams messaging | Teams connector (PostMessageToConversation) |
+| SharePoint lists/documents | SharePoint connector |
+| Excel data | Excel Online (Business) connector |
+| Azure DevOps work items | Azure DevOps connector (REST API v7.2) |
+| Email/calendar | Office 365 connector |
+
+Direct `fetch()` to external APIs will fail at runtime. Even APIs you control should be wrapped in a custom connector.
+
+### Memory Bank Pattern
+
+Code App projects maintain a memory bank (`.memory-bank/` directory or memory.md file) to track session context across multiple development sessions:
+
+- **project-metadata.md** — App ID, environment, package versions
+- **completion-steps.md** — What's been done, what's next
+- **decisions.md** — Architectural choices and rationale
+
+This enables resuming work after a context reset without losing progress.
+
+### Reference
+
+- [Power Platform connectors](https://learn.microsoft.com/en-us/connectors/overview)
+- See `code-app-connectors.md` for per-connector patterns
