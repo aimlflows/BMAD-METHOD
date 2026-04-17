@@ -1,0 +1,70 @@
+# cloudflow-consumer.yml — Cloud Flow Consumer Template for Power Pages
+#
+# This template describes the configuration and calling convention for
+# triggering a Power Automate Cloud Flow from a Power Pages site via the
+# Power Pages Web API cloud flow endpoint.
+#
+# Replace all {{PLACEHOLDER}} values before use.
+# Reference:
+#   https://learn.microsoft.com/en-us/power-pages/configure/cloud-flow-integration
+
+flow:
+  id: "{{FLOW_ID}}"               # GUID of the Cloud Flow (from flow URL)
+  name: "{{FLOW_NAME}}"           # Human-readable name, e.g. "Submit Support Request"
+  description: "{{FLOW_DESCRIPTION}}"
+
+# Web roles that are permitted to trigger this flow from the portal.
+# Unauthenticated visitors use the "Anonymous Users" role.
+web_roles:
+  - "{{WEB_ROLE_NAME_1}}"         # e.g. "Authenticated Users"
+  - "{{WEB_ROLE_NAME_2}}"         # e.g. "Support Agents"
+
+# ---------------------------------------------------------------------------
+# TypeScript calling example (copy into your Power Pages web file)
+# ---------------------------------------------------------------------------
+#
+# IMPORTANT: Power Pages requires the request body to be double-stringified.
+# The outer JSON.stringify wraps the payload object; the inner produces the
+# "text" string value that the flow trigger receives.
+#
+# Required headers:
+#   Content-Type: application/json
+#   __RequestVerificationToken: <anti-forgery token from DOM>
+#
+# Example:
+#
+#   async function triggerFlow(payload: Record<string, unknown>): Promise<void> {
+#     const tokenInput = document.querySelector<HTMLInputElement>(
+#       'input[name="__RequestVerificationToken"]'
+#     );
+#     if (!tokenInput?.value) throw new Error('Anti-forgery token not found');
+#
+#     // Double-stringify: Power Pages cloud flow endpoint requires this shape.
+#     const body = JSON.stringify({
+#       text: JSON.stringify(payload),
+#     });
+#
+#     const response = await fetch(
+#       `/_api/cloudflow/v1.0/trigger/{{FLOW_ID}}`,
+#       {
+#         method: 'POST',
+#         headers: {
+#           'Content-Type': 'application/json',
+#           '__RequestVerificationToken': tokenInput.value,
+#         },
+#         body,
+#       }
+#     );
+#
+#     if (!response.ok) {
+#       const err = await response.json().catch(() => ({}));
+#       throw new Error(
+#         `Flow trigger failed: ${response.status} ${response.statusText}` +
+#         (err?.error?.message ? ` — ${err.error.message}` : '')
+#       );
+#     }
+#   }
+#
+#   // Call it:
+#   await triggerFlow({ subject: 'Help needed', description: 'Details...' });
+# ---------------------------------------------------------------------------

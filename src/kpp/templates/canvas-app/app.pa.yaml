@@ -1,0 +1,141 @@
+# Canvas App Skeleton - Power Apps YAML Format
+# Reference: https://learn.microsoft.com/en-us/power-apps/maker/canvas-apps/power-apps-yaml-formula
+#
+# YAML SYNTAX NOTES:
+#   |-= prefix        : Multi-line formula string (literal block + no trailing newline, then "=")
+#                       Used for OnVisible, OnSelect, etc. when the formula spans multiple lines.
+#   = prefix          : Single-line formula (scalar string starting with "=")
+#   Record literals   : Must be quoted when used as a property value inline, e.g. "= {Color: Red}"
+#                       Unquoted braces break YAML parsing.
+#   GroupContainer    : WARNING - GroupContainer forwards pointer events to children only.
+#                       Do NOT add OnSelect directly to a GroupContainer; wrap in a transparent
+#                       Rectangle overlaid on top if you need a clickable hit-area for the container.
+
+App:
+  Properties:
+    BackEnabled: =false
+    # Set to true only if the app has multi-screen navigation that users back-navigate through.
+    Theme: =AppTheme
+
+Screens:
+  HomeScreen:
+    Properties:
+      # OnVisible runs each time the screen becomes active (navigation or app launch).
+      # Use Set() to initialise globals; ClearCollect() to pre-load data collections.
+      OnVisible: |-=
+        Set(
+          varCurrentUser,
+          {
+            DisplayName: User().FullName,
+            Email:       User().Email,
+            Image:       User().Image
+          }
+        );
+        Set(
+          varTheme,
+          {
+            Primary:    RGBA(0,  120, 212, 1),   // Fluent Blue
+            Background: RGBA(243, 242, 241, 1),  // Neutral Light
+            Surface:    RGBA(255, 255, 255, 1),  // White
+            OnPrimary:  RGBA(255, 255, 255, 1)   // White text on primary
+          }
+        )
+
+    Children:
+      # -----------------------------------------------------------------------
+      # HEADER CONTAINER
+      # WARNING: GroupContainer does NOT fire OnSelect natively.
+      # If you need the header to be tappable, overlay a transparent Rectangle.
+      # -----------------------------------------------------------------------
+      HeaderContainer:
+        Control: GroupContainer
+        Properties:
+          X: =0
+          Y: =0
+          Width: =Parent.Width
+          Height: =64
+          Fill: =varTheme.Primary
+          # LayoutMode Horizontal keeps children in a row.
+          LayoutMode: =LayoutMode.Horizontal
+          AlignItems: =AlignItems.Center
+          PaddingLeft: =16
+          PaddingRight: =16
+          Gap: =8
+
+        Children:
+          AppTitleLabel:
+            Control: Label
+            Properties:
+              Text: ="My Canvas App"
+              Color: =varTheme.OnPrimary
+              FontWeight: =FontWeight.Bold
+              Size: =18
+              AutoHeight: =false
+              Height: =32
+              Width: =Parent.Width - 96   # Reserve space for action icons on the right
+
+      # -----------------------------------------------------------------------
+      # CONTENT CONTAINER
+      # AutoLayout = true enables gap-based vertical stacking (no manual Y coords).
+      # -----------------------------------------------------------------------
+      ContentContainer:
+        Control: GroupContainer
+        Properties:
+          X: =0
+          Y: =HeaderContainer.Height
+          Width: =Parent.Width
+          # Fill remaining screen height below header.
+          Height: =Parent.Height - HeaderContainer.Height
+          Fill: =varTheme.Background
+          # Vertical auto-layout with consistent gap.
+          LayoutMode: =LayoutMode.Vertical
+          AutoLayout: =true
+          Gap: =16
+          PaddingTop: =16
+          PaddingBottom: =16
+          PaddingLeft: =16
+          PaddingRight: =16
+
+        Children:
+          # -------------------------------------------------------------------
+          # INFO CARD  (ModernCard)
+          # ModernCard supports OnSelect natively, unlike GroupContainer.
+          # -------------------------------------------------------------------
+          InfoCard:
+            Control: ModernCard
+            Properties:
+              Width: =Parent.Width - 32   # Account for parent padding (16 each side)
+              # Height is auto-sized by ModernCard based on children when AutoHeight = true.
+              AutoHeight: =true
+              Fill: =varTheme.Surface
+              BorderRadius: =8
+              # Shadow depth: 0 = none, 1 = shallow, 2 = medium, 4 = deep.
+              Elevation: =2
+              Padding: =16
+              OnSelect: |-=
+                Notify(
+                  "Card selected: " & InfoCardTitle.Text,
+                  NotificationType.Information
+                )
+
+            Children:
+              InfoCardTitle:
+                Control: Label
+                Properties:
+                  Text: ="Card Title"
+                  FontWeight: =FontWeight.Semibold
+                  Size: =14
+                  Color: =RGBA(32, 31, 30, 1)
+                  AutoHeight: =true
+                  Width: =Parent.Width - 32
+
+              InfoCardBody:
+                Control: Label
+                Properties:
+                  Text: ="Descriptive body text goes here. Replace with your data binding, e.g. ThisItem.Description."
+                  Size: =12
+                  Color: =RGBA(96, 94, 92, 1)
+                  AutoHeight: =true
+                  Width: =Parent.Width - 32
+                  # Wrap text across multiple lines.
+                  Overflow: =Overflow.Scroll
