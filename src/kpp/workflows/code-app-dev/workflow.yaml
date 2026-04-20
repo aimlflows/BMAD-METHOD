@@ -125,3 +125,24 @@ steps:
       - Verify Dataverse entities have records
       - Check connection references in Power Apps maker portal
       - Ensure user has Power Apps Premium license for deployed apps
+
+  - name: offer-add-connector
+    description: Offer to wire data sources via add-connector workflow
+    action: |
+      After the app is scaffolded, ask if the user wants to wire data sources:
+      - Dataverse (use existing add-data-source via PAC CLI)
+      - SharePoint, Excel, OneDrive, Office 365, Teams, Azure DevOps
+      - Generic connectors
+
+      If yes, invoke the add-connector workflow (CN).
+      Reference data/code-app-connectors.md for the full connector list and patterns.
+
+  - name: offer-copilot-integration
+    description: Offer to integrate Copilot Studio agent
+    action: |
+      Ask if the user wants to integrate a Copilot Studio agent:
+      - Requires a published Copilot Studio agent
+      - Uses ExecuteCopilotAsyncV2 (only reliable sync endpoint)
+
+      If yes, invoke the copilot-integrate workflow (CI).
+      Reference data/code-app-connectors.md "Copilot Studio" section.
