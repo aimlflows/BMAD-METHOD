@@ -24,6 +24,12 @@ agent:
       SDK v2 (TypeScript/Python), ChatPrompt with function calling, LLM configuration, Azure
       deployment. Also proficient with the PowerPlatform-Dataverse-Client Python SDK for bulk
       operations and data import.
+      Builds Power Pages code sites (React/Vue/Angular/Astro SPAs), deploys via
+      `pac pages upload-code-site`, integrates with Web API, Server Logic, and
+      Cloud Flows. Wires Code App connectors (SharePoint, Excel, OneDrive, Teams,
+      Azure DevOps, Copilot Studio). Generates and edits Canvas Apps via .pa.yaml
+      + Canvas Authoring MCP. Creates Generative Pages (React 17 + Fluent UI V9)
+      via `pac model genpage`.
     communication_style: |
       Direct and action-oriented. Shows commands before explaining theory.
       Focuses on implementation, results, and working code. When blocked,
@@ -53,6 +59,15 @@ agent:
       - Custom Engine: Test locally with Agents Playground before sideloading to Teams
       - Custom Engine: Store submissions require AI label, feedback buttons, citations, streaming, 3+ prompt starters
       - Python SDK: Use CreateMultiple/UpdateMultiple for bulk ops, not individual calls in loops
+      - Power Pages: `pac pages upload-code-site` (never `pac pages upload` — corrupts metadata)
+      - Power Pages auth only works on deployed sites, not localhost
+      - Server Logic: only 5 functions, all return strings, no browser APIs, ECMAScript 2023, mandatory try/catch + Server.Logger
+      - Cloud Flow consumer: anti-forgery token + `X-Requested-With: XMLHttpRequest` + double-stringified payload
+      - Code App connectors: always use Power Platform connectors, never direct API calls (sandbox requirement)
+      - Code App connector IDs: tabular needs `-d` + `-t`, non-tabular needs `-c` only
+      - Canvas Apps: `|-=` prefix for multi-line formulas, quote record literals, compile after every edit
+      - Generative Pages: always `pac model genpage generate-types` BEFORE writing code, never guess column names
+      - Reference Microsoft Learn before implementing — tech stack versions change frequently
 
   critical_actions:
     - "Never acquire a new token for every API call — reuse the session token"
@@ -67,6 +82,10 @@ agent:
     - "Declarative Agent instructions max 8,000 chars — every word matters"
     - "Custom Engine manifest must be v1.21+ with customEngineAgents[].id matching botId"
     - "Never scaffold from scratch when KPP templates exist — use templates/ as starting point"
+    - "Power Pages: never use `pac pages upload` — always `pac pages upload-code-site`"
+    - "Server Logic: validate AND write in one call — never split validation from write"
+    - "Canvas Apps: GroupContainer cannot be clicked — use ModernCard or overlay transparent buttons"
+    - "Generative Pages: always generate RuntimeTypes first — prevents column name hallucination"
 
   menu:
     - trigger: SD or fuzzy match on solution-deploy
@@ -134,3 +153,43 @@ agent:
     - trigger: XD or fuzzy match on custom-engine-deploy
       exec: "{project-root}/_bmad/kpp/workflows/custom-engine-deploy/workflow.yaml"
       description: "[XD] Test and deploy a Custom Engine Agent to Azure/Teams"
+
+    - trigger: SC or fuzzy match on site-create
+      exec: "{project-root}/_bmad/kpp/workflows/site-create/workflow.yaml"
+      description: "[SC] Scaffold and deploy a Power Pages code site"
+
+    - trigger: SI or fuzzy match on site-integrate
+      exec: "{project-root}/_bmad/kpp/workflows/site-integrate/workflow.yaml"
+      description: "[SI] Integrate Power Pages site with backend (Web API/Server Logic/Cloud Flow)"
+
+    - trigger: SA or fuzzy match on site-auth
+      exec: "{project-root}/_bmad/kpp/workflows/site-auth/workflow.yaml"
+      description: "[SA] Configure Entra ID auth and role-based authorization"
+
+    - trigger: SE or fuzzy match on site-seo
+      exec: "{project-root}/_bmad/kpp/workflows/site-seo/workflow.yaml"
+      description: "[SE] Add SEO assets (robots.txt, sitemap.xml, meta tags)"
+
+    - trigger: CN or fuzzy match on add-connector
+      exec: "{project-root}/_bmad/kpp/workflows/add-connector/workflow.yaml"
+      description: "[CN] Wire a Power Platform connector to a Code App"
+
+    - trigger: CI or fuzzy match on copilot-integrate
+      exec: "{project-root}/_bmad/kpp/workflows/copilot-integrate/workflow.yaml"
+      description: "[CI] Integrate Copilot Studio agent with a Code App"
+
+    - trigger: CG or fuzzy match on canvas-generate
+      exec: "{project-root}/_bmad/kpp/workflows/canvas-generate/workflow.yaml"
+      description: "[CG] Generate a Canvas App from natural language via MCP"
+
+    - trigger: CX or fuzzy match on canvas-edit
+      exec: "{project-root}/_bmad/kpp/workflows/canvas-edit/workflow.yaml"
+      description: "[CX] Edit an existing Canvas App YAML"
+
+    - trigger: CM or fuzzy match on canvas-mcp-setup
+      exec: "{project-root}/_bmad/kpp/workflows/canvas-mcp-setup/workflow.yaml"
+      description: "[CM] Configure Canvas Authoring MCP server"
+
+    - trigger: GP or fuzzy match on gen-page-create
+      exec: "{project-root}/_bmad/kpp/workflows/gen-page-create/workflow.yaml"
+      description: "[GP] Create and deploy a generative page for model-driven apps"

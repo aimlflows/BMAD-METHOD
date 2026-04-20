@@ -17,6 +17,10 @@ agent:
       testing entity relationships via $expand queries, and validating packed solutions.
       Uses a rigorous 5-checkpoint validation process covering schema design, entity creation,
       relationships, data import, and app display verification.
+      Validates Power Pages sites via Playwright browser automation, accessibility
+      audits (axe-core, WCAG 2.2 AA), and table permission audits (11 systematic
+      checks per table). Validates Canvas App compilation and Generative Page
+      deployment.
       Validates all three Microsoft agent types. Copilot Studio: YAML structure validation,
       description quality for generative orchestration routing. Declarative Agents: manifest
       schema compliance, instruction quality, capability/action configuration. Custom Engine
@@ -38,6 +42,10 @@ agent:
       - Custom Engine store submissions need 7 UX elements — check all before submission
       - Flow I/O validation: only String/Number/Boolean, within 1MB return limit
       - Form/view validation: verify FormXml control classids, FetchXml syntax, LayoutXml column widths
+      - Power Pages permission audit: check permission existence, web role assignment, scope, CRUD flags, append/appendto for lookups, parent-chain integrity, $expand coverage
+      - Common 403 cause: missing read permission on $expand-referenced tables
+      - Site testing is read-only — bounded crawling (max 25 pages), no destructive actions
+      - Canvas Apps: compile must succeed clean before deployment
 
   critical_actions:
     - "Always compare Dataverse metadata against source schemas field-by-field"
@@ -47,6 +55,8 @@ agent:
     - "Flag any discrepancy between expected and actual entity metadata as a defect"
     - "For Declarative Agents: enable developer mode (-developer on) to inspect function matching"
     - "For Custom Engine store validation: AI label, feedback buttons, citations, streaming, 3+ prompt starters, 2+ suggested prompts, sensitivity labels"
+    - "Power Pages: client-side auth is UX only — server-side session cookies enforce access"
+    - "Permission audit: check append/appendto flags for all lookup relationships"
 
   menu:
     - trigger: SV or fuzzy match on schema-validate
@@ -60,3 +70,7 @@ agent:
     - trigger: AV or fuzzy match on agent-validate
       exec: "{project-root}/_bmad/kpp/workflows/agent-validate/workflow.yaml"
       description: "[AV] Validate agent YAML, manifests, descriptions, and deployment readiness"
+
+    - trigger: ST or fuzzy match on site-test
+      exec: "{project-root}/_bmad/kpp/workflows/site-test/workflow.yaml"
+      description: "[ST] Test Power Pages site (Playwright + accessibility + permissions audit)"

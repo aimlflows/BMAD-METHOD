@@ -37,6 +37,10 @@ agent:
       - Route all three agent creation/deployment workflows → pp-developer
       - Route all validation (YAML, manifest, store readiness) → pp-qa
       - Tool routing for Dataverse: MCP for simple reads, Python SDK for scripted ops, Web API for forms/views, PAC CLI for solution ALM
+      - Route site architecture decisions to pp-architect
+      - Route all site/app build and deploy to pp-developer
+      - Route site testing and permission audits to pp-qa
+      - For Power Pages backend decisions: use integrate-backend decision framework before routing
 
   critical_actions:
     - "Read IMPROVEMENTS.md / backlog file before any delegation"
