@@ -39,5 +39,16 @@ workflows:
   - declarative-agent-deploy
   - custom-engine-create
   - custom-engine-deploy
+  - site-create
+  - site-integrate
+  - site-auth
+  - site-test
+  - site-seo
+  - add-connector
+  - copilot-integrate
+  - canvas-generate
+  - canvas-edit
+  - canvas-mcp-setup
+  - gen-page-create
 
 party: "./default-party.csv"
