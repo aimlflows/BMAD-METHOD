@@ -1,0 +1,142 @@
+name: canvas-mcp-setup
+description: Configure the Canvas Authoring MCP server for use with Claude and VS Code
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-dotnet-sdk
+    description: Confirm .NET 10 SDK is installed and available
+    action: |
+      The Canvas Authoring MCP server requires .NET 10 SDK.
+
+      ```bash
+      dotnet --list-sdks
+      ```
+
+      Verify the output includes a `10.x.x` entry, for example:
+      ```
+      10.0.100 [C:\Program Files\dotnet\sdk]
+      ```
+
+      If .NET 10 is not installed:
+      1. Download from https://dot.net/download — select .NET 10 SDK
+      2. Install for your OS (Windows x64 recommended for Power Platform dev)
+      3. Re-run `dotnet --list-sdks` to confirm the installation
+
+      Do not proceed until `10.x.x` appears in the SDK list.
+      The Canvas Authoring MCP will fail to start on older .NET versions.
+
+  - name: extract-credentials
+    description: Extract environment ID, app ID, and tenant ID from Power Apps Designer URL
+    action: |
+      Open the Canvas App in Power Apps Studio (maker.powerapps.com → Edit).
+      Copy the full URL from the browser address bar. It follows this pattern:
+
+      ```
+      https://make.powerapps.com/environments/{ENVIRONMENT_ID}/canvas/{APP_ID}/edit?tenantId={TENANT_ID}
+      ```
+
+      Extract the three values:
+      - `ENVIRONMENT_ID`: GUID after `/environments/`
+        Example: `12345678-1234-1234-1234-123456789abc`
+      - `APP_ID`: GUID after `/canvas/`
+        Example: `87654321-4321-4321-4321-cba987654321`
+      - `TENANT_ID`: GUID in `?tenantId=`
+        Example: `aaaabbbb-cccc-dddd-eeee-ffffgggghhhh`
+
+      Record all three — they are required for the MCP server configuration.
+
+      If you cannot find the URL pattern, alternative locations:
+      - `ENVIRONMENT_ID`: Power Platform admin center → Environments → select env → copy from URL
+      - `TENANT_ID`: Azure Portal → Azure Active Directory → Overview → Tenant ID
+      - `APP_ID`: Power Apps maker portal → Apps → select app → Details tab
+
+  - name: configure-mcp-claude
+    description: Add the Canvas Authoring MCP server to Claude Code configuration
+    action: |
+      Run the following command to register the Canvas Authoring MCP server with Claude:
+
+      ```bash
+      claude mcp add canvas-authoring \
+        -e CANVAS_ENVIRONMENT_ID={ENVIRONMENT_ID} \
+        -e CANVAS_APP_ID={APP_ID} \
+        -e CANVAS_TENANT_ID={TENANT_ID} \
+        -- dotnet tool run pac-mcp
+      ```
+
+      Replace `{ENVIRONMENT_ID}`, `{APP_ID}`, and `{TENANT_ID}` with the values from the previous step.
+
+      This writes to `~/.claude/mcp.json` (global) or `.claude/mcp.json` (project-local).
+      For project-local scope (recommended — keeps creds scoped to this app):
+
+      ```bash
+      claude mcp add canvas-authoring \
+        --scope project \
+        -e CANVAS_ENVIRONMENT_ID={ENVIRONMENT_ID} \
+        -e CANVAS_APP_ID={APP_ID} \
+        -e CANVAS_TENANT_ID={TENANT_ID} \
+        -- dotnet tool run pac-mcp
+      ```
+
+      If `pac-mcp` is not installed as a dotnet tool:
+      ```bash
+      dotnet tool install --global Microsoft.PowerApps.Cli.MCP
+      ```
+
+  - name: configure-mcp-vscode
+    description: Add the Canvas Authoring MCP server to VS Code configuration
+    action: |
+      Edit (or create) `.vscode/mcp.json` in the project root:
+
+      ```json
+      {
+        "servers": {
+          "canvas-authoring": {
+            "type": "stdio",
+            "command": "dotnet",
+            "args": ["tool", "run", "pac-mcp"],
+            "env": {
+              "CANVAS_ENVIRONMENT_ID": "{ENVIRONMENT_ID}",
+              "CANVAS_APP_ID": "{APP_ID}",
+              "CANVAS_TENANT_ID": "{TENANT_ID}"
+            }
+          }
+        }
+      }
+      ```
+
+      Replace placeholders with the extracted values from the extract-credentials step.
+
+      Add `.vscode/mcp.json` to `.gitignore` if credentials should not be committed:
+      ```bash
+      echo ".vscode/mcp.json" >> .gitignore
+      ```
+
+      Reload VS Code after editing to pick up the new MCP server.
+
+  - name: verify-connection
+    description: Confirm the MCP tools are working by calling list_controls and list_data_sources
+    action: |
+      In a Claude session (or via VS Code Copilot with MCP enabled), call:
+
+      ```
+      list_controls
+      ```
+
+      Expected: A list of Canvas control types with their available properties.
+      If this returns an error, troubleshoot:
+      - Confirm `dotnet tool run pac-mcp` works in a terminal (no .NET errors)
+      - Verify environment variables are set correctly (re-check GUIDs for typos)
+      - Ensure the tenant is authenticated: `pac auth list` — the target tenant must be active
+
+      Then call:
+      ```
+      list_data_sources
+      ```
+
+      Expected: A list of data sources available in the target environment.
+      If this returns an empty list, the environment ID is correct but no connectors are configured yet.
+      That is normal for a new app — proceed with canvas-generate or canvas-edit.
+
+      If `list_controls` succeeds, Canvas Authoring MCP is configured correctly.
+      The setup is complete — proceed to canvas-generate or canvas-edit workflows.

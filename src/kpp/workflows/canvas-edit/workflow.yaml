@@ -1,0 +1,138 @@
+name: canvas-edit
+description: Edit an existing Canvas App by modifying its .pa.yaml source files
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: assess-complexity
+    description: Classify the edit as simple or complex to choose the right path
+    action: |
+      Assess the scope of the requested change:
+
+      **Simple edit** (proceed to simple-edit-inline):
+      - Affects 2 or fewer controls
+      - Confined to 1 screen
+      - Examples: change a label text, update a button color, fix a formula on one control,
+        add a single new button, change a Gallery's Items formula
+
+      **Complex edit** (proceed to complex-edit-plan):
+      - Affects 3 or more controls, OR
+      - Spans 2 or more screens, OR
+      - Requires structural changes (add/remove screens, change navigation flow), OR
+      - Involves data source changes (add/remove a connected table), OR
+      - Requires consistent style updates across many controls
+
+      Document the classification and which path will be followed before proceeding.
+
+  - name: simple-edit-inline
+    description: Apply a simple edit directly to the relevant .pa.yaml file
+    action: |
+      For simple edits (≤2 controls, ≤1 screen):
+
+      1. Read the target screen file:
+         ```
+         src/screens/{TargetScreen}.pa.yaml
+         ```
+
+      2. Locate the control(s) to modify. Apply the change directly — edit the property value,
+         formula, or add/remove a control entry.
+
+      3. Reference `data/canvas-app-yaml-format.md` for correct property names and syntax.
+
+      4. After editing, proceed directly to compile-validate.
+      Do not create a plan document for simple edits — keep it fast.
+
+  - name: complex-edit-plan
+    description: Analyze all relevant .pa.yaml files and create an edit plan for approval
+    action: |
+      For complex edits, read all `.pa.yaml` files that will be affected:
+
+      ```
+      src/app.pa.yaml
+      src/screens/{Screen1}.pa.yaml
+      src/screens/{Screen2}.pa.yaml
+      ...
+      ```
+
+      Use MCP tools to understand current state:
+      ```
+      list_controls          # Confirm available control types
+      list_data_sources      # Confirm available data sources
+      ```
+
+      Generate a `canvas-edit-plan.md` file documenting:
+      - Summary of requested change
+      - Files to be modified (list each .pa.yaml)
+      - Per-file changes: which controls, which properties, before/after values
+      - Any new controls to add or existing controls to remove
+      - Navigation or data source changes if applicable
+      - Risk: any controls that might be affected indirectly (shared formulas, named formulas)
+
+      **Get explicit user approval of the plan before proceeding to complex-edit-execute.**
+      Do not modify any `.pa.yaml` files until the plan is approved.
+
+  - name: complex-edit-execute
+    description: Apply approved complex edits across all affected .pa.yaml files
+    action: |
+      Apply changes per-screen, working through the approved `canvas-edit-plan.md` systematically.
+
+      For each screen file in the plan:
+      1. Read the current `.pa.yaml` content
+      2. Apply all changes listed in the plan for that screen
+      3. Verify consistency with changes made to other screens
+         (e.g., if renaming a screen, update all `Navigate()` calls that reference it)
+
+      Consistency rules to enforce:
+      - Control names must be unique within a screen
+      - Screen names must be unique within the app
+      - `Navigate({ScreenName})` references must match actual screen names exactly
+      - Data source names in formulas must match `list_data_sources` output exactly
+      - Named formulas in `app.pa.yaml` that are referenced across screens must not be broken
+
+      Complete all screen edits before moving to compile-validate.
+
+  - name: compile-validate
+    description: Compile via MCP and verify no regressions from the edit
+    action: |
+      Compile the entire app to catch all errors introduced by the edit:
+
+      ```
+      compile_app --path ./src
+      ```
+
+      Review errors carefully:
+      - Fix only errors related to the edit — do not make unrelated changes
+      - If a pre-existing error was already present before the edit, note it but do not fix it
+        unless explicitly asked (scope creep risk)
+
+      Common edit-introduced errors:
+      | Error | Likely cause |
+      |-------|-------------|
+      | Unknown identifier | Renamed a control/screen but missed a reference |
+      | Type mismatch | Changed a property value to wrong type (e.g., number vs text) |
+      | Missing property | Removed a required property during cleanup |
+      | Circular reference | Named formula now references itself via an edit |
+
+      Fix errors and recompile until no errors remain.
+      Verify that screens and controls NOT in the edit plan compile cleanly too
+      (confirms no regressions).
+
+  - name: deploy-changes
+    description: Deploy the edited app and verify changes in Play mode
+    action: |
+      Deploy the updated app via MCP:
+
+      ```
+      deploy_app --path ./src --environment {environment_id}
+      ```
+
+      Open the Play URL and verify:
+      1. The specific change requested is working as expected
+      2. Screens and controls NOT part of the edit still work (regression check)
+      3. Navigation flow is intact
+      4. Data still loads from connected sources
+
+      If a regression is found:
+      - Identify which `.pa.yaml` change caused it
+      - Revert that specific change or fix the property
+      - Recompile and redeploy

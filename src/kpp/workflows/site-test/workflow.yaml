@@ -1,0 +1,459 @@
+name: site-test
+description: Automated Playwright crawl, accessibility audit, OData analysis, and permission audit for a deployed Power Pages site
+agent: pp-qa
+module: kpp
+
+steps:
+  - name: resolve-url
+    description: Confirm the deployed site URL before starting any test
+    action: |
+      **A deployed URL is required.** This workflow cannot test localhost.
+      Power Pages auth, table permissions, and OData endpoints are only active on deployed sites.
+
+      Resolve the site URL from one of these sources:
+
+      **From PAC CLI:**
+      ```powershell
+      pac pages list
+      ```
+      Copy the `URL` column value for the target site (format: `https://{subdomain}.powerappsportals.com`).
+
+      **From `.powerpages` marker file:**
+      ```bash
+      cat .powerpages | python -c "import sys,json; d=json.load(sys.stdin); print(d['subdomain'])"
+      ```
+
+      **From Power Pages maker portal:**
+      https://make.powerpages.microsoft.com → select site → Settings → Site details → Primary domain
+
+      Record the resolved URL as `{site_url}` (include `https://`, no trailing slash).
+      Verify the site is reachable:
+      ```powershell
+      Invoke-WebRequest -Uri "{site_url}" -Method HEAD | Select-Object StatusCode
+      ```
+      Expected: `StatusCode: 200`. If 404 or timeout, the site is not deployed or not active.
+
+  - name: launch-browser
+    description: Install Playwright and launch the browser pointed at the deployed site
+    action: |
+      Install Playwright if not already installed:
+      ```bash
+      npm install --save-dev @playwright/test
+      npx playwright install chromium
+      ```
+
+      Verify the installation:
+      ```bash
+      npx playwright --version
+      ```
+
+      Create the test configuration file `playwright.config.ts` at the project root:
+      ```typescript
+      import { defineConfig } from '@playwright/test';
+
+      export default defineConfig({
+        testDir: './tests/e2e',
+        use: {
+          baseURL: '{site_url}',
+          headless: true,
+          screenshot: 'only-on-failure',
+          video: 'retain-on-failure',
+          trace: 'retain-on-failure'
+        },
+        reporter: [['html', { outputFolder: 'playwright-report' }], ['list']]
+      });
+      ```
+
+      Create the test output directories:
+      ```bash
+      mkdir -p tests/e2e tests/reports
+      ```
+
+      Launch a browser to confirm the site is reachable:
+      ```typescript
+      // tests/e2e/smoke.spec.ts
+      import { test, expect } from '@playwright/test';
+      test('site loads', async ({ page }) => {
+        await page.goto('/');
+        await expect(page).not.toHaveURL(/error|404|500/i);
+        await expect(page.locator('body')).toBeVisible();
+      });
+      ```
+
+      Run smoke test:
+      ```bash
+      npx playwright test tests/e2e/smoke.spec.ts
+      ```
+
+  - name: handle-auth
+    description: Guide the user through manual login to obtain an authenticated session for testing
+    action: |
+      Authenticated tests require a valid Power Pages session.
+      Playwright cannot complete Entra ID MFA flows automatically — manual login is required.
+
+      Save the authenticated session state using Playwright's `storageState`:
+      ```typescript
+      // tests/e2e/auth-setup.spec.ts
+      import { test as setup } from '@playwright/test';
+
+      setup('authenticate', async ({ page }) => {
+        await page.goto('{site_url}/Account/Login/ExternalLogin?provider={provider_name}');
+
+        // Pause and wait for user to complete Entra ID login manually
+        // Press Enter in the terminal when login is complete
+        await page.pause();
+
+        // Verify login succeeded
+        await page.waitForURL('{site_url}/**');
+
+        // Save session for subsequent tests
+        await page.context().storageState({ path: 'tests/.auth/session.json' });
+      });
+      ```
+
+      Run the auth setup (interactive):
+      ```bash
+      npx playwright test tests/e2e/auth-setup.spec.ts --headed
+      ```
+
+      After manual login and pressing Continue in Playwright Inspector:
+      - The session is saved to `tests/.auth/session.json`
+      - Subsequent test files use this session without re-login
+
+      Add `tests/.auth/` to `.gitignore` — session tokens must not be committed.
+
+      Update `playwright.config.ts` to use the saved session:
+      ```typescript
+      use: {
+        storageState: 'tests/.auth/session.json',
+        // ... other settings
+      }
+      ```
+
+  - name: crawl-pages
+    description: Crawl up to 25 pages of the deployed site and record status, load time, and console errors
+    action: |
+      Create the crawler test (bounded to 25 pages to avoid runaway crawls):
+      ```typescript
+      // tests/e2e/crawl.spec.ts
+      import { test, expect } from '@playwright/test';
+
+      const MAX_PAGES = 25;
+      const visited = new Set<string>();
+      const results: Array<{ url: string; status: number; loadMs: number; errors: string[] }> = [];
+
+      test('crawl site pages', async ({ page }) => {
+        const queue = ['/'];
+
+        while (queue.length > 0 && visited.size < MAX_PAGES) {
+          const path = queue.shift()!;
+          if (visited.has(path)) continue;
+          visited.add(path);
+
+          const consoleErrors: string[] = [];
+          page.on('console', msg => {
+            if (msg.type() === 'error') consoleErrors.push(msg.text());
+          });
+
+          const start = Date.now();
+          const response = await page.goto(path, { waitUntil: 'networkidle' });
+          const loadMs = Date.now() - start;
+
+          results.push({
+            url: path,
+            status: response?.status() ?? 0,
+            loadMs,
+            errors: [...consoleErrors]
+          });
+
+          // Discover internal links (same-origin only)
+          const links = await page.locator('a[href]').evaluateAll(
+            (els, base) => els
+              .map(el => (el as HTMLAnchorElement).href)
+              .filter(href => href.startsWith(base) && !href.includes('#'))
+              .map(href => new URL(href).pathname),
+            '{site_url}'
+          );
+
+          for (const link of links) {
+            if (!visited.has(link) && !queue.includes(link)) {
+              queue.push(link);
+            }
+          }
+        }
+
+        // Write crawl report
+        require('fs').writeFileSync(
+          'tests/reports/crawl-results.json',
+          JSON.stringify(results, null, 2)
+        );
+
+        // Assert all crawled pages returned 2xx
+        const failures = results.filter(r => r.status >= 400);
+        expect(failures, `Pages with errors: ${JSON.stringify(failures)}`).toHaveLength(0);
+      });
+      ```
+
+      Run the crawler:
+      ```bash
+      npx playwright test tests/e2e/crawl.spec.ts
+      ```
+
+      Review `tests/reports/crawl-results.json` for pages with:
+      - Status >= 400 (broken pages)
+      - Load time > 3000ms (performance issues)
+      - Console errors (JS runtime failures)
+
+  - name: analyze-odata
+    description: Test OData Web API endpoints for 403 errors and $expand failures
+    action: |
+      Create OData analysis tests that call each configured table endpoint:
+      ```typescript
+      // tests/e2e/odata.spec.ts
+      import { test, expect } from '@playwright/test';
+
+      const TABLES = [
+        // Add each entity set name used by the site
+        '{entity_set_name_1}',
+        '{entity_set_name_2}'
+      ];
+
+      for (const table of TABLES) {
+        test(`OData: ${table} read`, async ({ request }) => {
+          const response = await request.get(
+            `{site_url}/api/data/v9.2/${table}?$top=1`,
+            {
+              headers: {
+                'OData-MaxVersion': '4.0',
+                'OData-Version': '4.0',
+                Accept: 'application/json'
+              }
+            }
+          );
+
+          // 403 means missing table permission
+          if (response.status() === 403) {
+            throw new Error(
+              `403 on ${table}: Add a Global or Contact table permission in Power Pages ` +
+              `maker → Security → Table permissions and assign to the Authenticated Users web role.`
+            );
+          }
+
+          expect(response.status()).toBe(200);
+          const body = await response.json();
+          expect(body).toHaveProperty('value');
+        });
+
+        test(`OData: ${table} $expand coverage`, async ({ request }) => {
+          // Test that $expand returns data (missing child permission silently drops expand)
+          const response = await request.get(
+            `{site_url}/api/data/v9.2/{parent_entity_set}?$top=1&$expand={relationship_name}($select=name)`,
+            { headers: { 'OData-MaxVersion': '4.0', 'OData-Version': '4.0', Accept: 'application/json' } }
+          );
+          expect(response.status()).toBe(200);
+          const body = await response.json();
+          const record = body.value?.[0];
+          if (record && !record['{relationship_name}']) {
+            throw new Error(
+              `$expand on {relationship_name} returned no data. ` +
+              `Check: related entity table permission exists and append/appendTo flags are set.`
+            );
+          }
+        });
+      }
+      ```
+
+      **403 diagnostic guide:**
+      | Symptom                          | Root cause                              | Fix                                                        |
+      |----------------------------------|-----------------------------------------|------------------------------------------------------------|
+      | 403 on table read                | Table permission missing                | Add Global scope permission for entity, assign web role    |
+      | 403 on table write               | Create/Update not enabled on permission | Enable in table permission CRUD flags                      |
+      | $expand data absent (no 403)     | Related entity permission missing       | Add table permission for the expanded entity               |
+      | 403 only for certain users       | Web role not assigned to user contact   | Assign contact to web role in Dataverse                    |
+
+      Run:
+      ```bash
+      npx playwright test tests/e2e/odata.spec.ts
+      ```
+
+  - name: accessibility-audit
+    description: Run axe-core WCAG 2.2 AA accessibility audit on all crawled pages
+    action: |
+      Install axe-core Playwright integration:
+      ```bash
+      npm install --save-dev @axe-core/playwright
+      ```
+
+      Create the accessibility audit test:
+      ```typescript
+      // tests/e2e/accessibility.spec.ts
+      import { test, expect } from '@playwright/test';
+      import AxeBuilder from '@axe-core/playwright';
+
+      const PAGES_TO_AUDIT = ['/', '/about', '/contact'];
+      // Extend this list with discovered pages from the crawl step
+
+      for (const pagePath of PAGES_TO_AUDIT) {
+        test(`Accessibility: ${pagePath}`, async ({ page }) => {
+          await page.goto(pagePath, { waitUntil: 'networkidle' });
+
+          const results = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+            .analyze();
+
+          const criticalViolations = results.violations.filter(
+            v => v.impact === 'critical' || v.impact === 'serious'
+          );
+
+          if (criticalViolations.length > 0) {
+            const details = criticalViolations.map(v =>
+              `[${v.impact?.toUpperCase()}] ${v.id}: ${v.description}\n  Nodes: ${v.nodes.map(n => n.target.join(', ')).join(' | ')}`
+            ).join('\n');
+            throw new Error(`Accessibility violations on ${pagePath}:\n${details}`);
+          }
+
+          // Write full results for report
+          require('fs').writeFileSync(
+            `tests/reports/a11y-${pagePath.replace(/\//g, '_') || 'home'}.json`,
+            JSON.stringify(results, null, 2)
+          );
+        });
+      }
+      ```
+
+      Run the audit:
+      ```bash
+      npx playwright test tests/e2e/accessibility.spec.ts
+      ```
+
+      WCAG 2.2 AA compliance requires:
+      - All images have `alt` text
+      - All form inputs have associated `<label>`
+      - Color contrast ratio >= 4.5:1 for normal text, >= 3:1 for large text
+      - All interactive elements are keyboard-navigable
+      - Focus indicators are visible
+
+  - name: permission-audit
+    description: Run 11 permission checks per table against the power-pages-auth reference data
+    action: |
+      Run the standardized 11-check permission audit based on `data/power-pages-auth.md`.
+
+      **The 11 checks per table:**
+      1. Anonymous read — returns data without login
+      2. Anonymous write blocked — POST returns 403/401 without auth
+      3. Authenticated read — returns data after login
+      4. Authenticated create — POST succeeds with correct anti-forgery token
+      5. Authenticated update — PATCH succeeds on owned record
+      6. Authenticated delete blocked (if not granted) — DELETE returns 403
+      7. Cross-user isolation — user A cannot read user B's Contact-scoped records
+      8. $expand child — related entity data present in expanded response
+      9. $expand parent — parent entity data present in expanded response
+      10. Append flag — association creates succeed (child lookup to parent)
+      11. AppendTo flag — parent accepts child associations
+
+      Create the permission audit test:
+      ```typescript
+      // tests/e2e/permission-audit.spec.ts
+      import { test, expect } from '@playwright/test';
+
+      const TABLE_AUDIT_CONFIGS = [
+        {
+          entitySet: '{entity_set_name}',
+          anonRead: true,   // set based on site design
+          anonWrite: false,
+          authRead: true,
+          authCreate: true,
+          authUpdate: true,
+          authDelete: false,
+          crossUserIsolation: true,
+          expandChild: '{child_relationship}',
+          expandParent: '{parent_relationship}',
+          append: true,
+          appendTo: false
+        }
+        // Add one config per table
+      ];
+
+      for (const config of TABLE_AUDIT_CONFIGS) {
+        test(`Permission audit: ${config.entitySet}`, async ({ request, page }) => {
+          const checks = [];
+
+          // Check 1: Anonymous read
+          const anonResp = await request.get(`{site_url}/api/data/v9.2/${config.entitySet}?$top=1`);
+          checks.push({ check: 'Anonymous read', pass: config.anonRead ? anonResp.ok() : anonResp.status() === 403 });
+
+          // Check 2: Anonymous write blocked
+          const anonWrite = await request.post(`{site_url}/api/data/v9.2/${config.entitySet}`, { data: {} });
+          checks.push({ check: 'Anonymous write blocked', pass: !config.anonWrite ? !anonWrite.ok() : anonWrite.ok() });
+
+          // Checks 3–11 require auth session (uses storageState from handle-auth step)
+          // ... (implement remaining checks against authenticated context)
+
+          const failures = checks.filter(c => !c.pass);
+          if (failures.length > 0) {
+            throw new Error(
+              `Permission audit failures for ${config.entitySet}:\n` +
+              failures.map(f => `  FAIL: ${f.check}`).join('\n')
+            );
+          }
+        });
+      }
+      ```
+
+      Run:
+      ```bash
+      npx playwright test tests/e2e/permission-audit.spec.ts
+      ```
+
+  - name: produce-report
+    description: Aggregate all test results into a structured report with overall PASS/FAIL determination
+    action: |
+      Generate the consolidated site test report:
+
+      ```markdown
+      # Power Pages Site Test Report
+      **Site:** {site_url}
+      **Date:** {test_date}
+      **Overall:** PASS | FAIL
+
+      ## Pages Crawled ({n}/{MAX_PAGES})
+      | URL | Status | Load (ms) | Console Errors |
+      |-----|--------|-----------|----------------|
+      | /   | 200    | 412       | 0              |
+
+      ## Accessibility (WCAG 2.2 AA)
+      | Page | Critical | Serious | Moderate | Minor | Result  |
+      |------|----------|---------|----------|-------|---------|
+      | /    | 0        | 0       | 2        | 5     | PASS    |
+
+      ## OData Endpoints
+      | Entity Set       | Read | Write | $expand | Result |
+      |------------------|------|-------|---------|--------|
+      | {entity_set_1}   | 200  | 201   | present | PASS   |
+
+      ## Permission Audit
+      | Table | Anon Read | Anon Write Blocked | Auth Read | Auth Create | Auth Update | Auth Delete Blocked | Cross-User | Expand Child | Expand Parent | Append | AppendTo | Result |
+      |-------|-----------|-------------------|-----------|-------------|-------------|--------------------|----|---|---|---|---|--------|
+
+      ## Summary
+      - Pages crawled: {n}
+      - Accessibility violations (critical/serious): {n}
+      - OData failures: {n}
+      - Permission audit failures: {n}
+
+      ## Overall: PASS | FAIL
+      PASS if: 0 broken pages + 0 critical/serious a11y violations + 0 OData failures + 0 permission failures
+      ```
+
+      Generate the report from test artifacts:
+      ```bash
+      node tests/generate-report.js > tests/reports/site-test-report.md
+      ```
+
+      Open the Playwright HTML report for detailed failure traces:
+      ```bash
+      npx playwright show-report playwright-report/
+      ```
+
+      Share `tests/reports/site-test-report.md` with the team.
+      Overall PASS requires all four audit areas to have 0 critical failures.

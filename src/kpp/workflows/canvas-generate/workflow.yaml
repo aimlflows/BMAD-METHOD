@@ -1,0 +1,155 @@
+name: canvas-generate
+description: Generate a new Canvas App from scratch using Canvas Authoring MCP tools
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-mcp-setup
+    description: Confirm Canvas Authoring MCP is configured before proceeding
+    action: |
+      Verify the Canvas Authoring MCP server is available in the current Claude session.
+      Call `list_controls` with no arguments — if it succeeds, MCP is configured.
+
+      If `list_controls` fails or the tool is not found:
+      - Run the `canvas-mcp-setup` workflow first, then return here.
+
+      Also verify the target environment is authenticated:
+      ```bash
+      pac auth list
+      pac org who
+      ```
+
+      Confirm the correct environment is active before proceeding.
+
+  - name: create-folder-structure
+    description: Create the app directory and initial file structure
+    action: |
+      Create the app folder using kebab-case naming:
+
+      ```bash
+      mkdir -p {app-name}/src/screens
+      cd {app-name}
+      ```
+
+      Expected structure after generation:
+      ```
+      {app-name}/
+      ├── src/
+      │   ├── app.pa.yaml           # Root app definition
+      │   └── screens/
+      │       ├── {Screen1}.pa.yaml
+      │       └── {Screen2}.pa.yaml
+      └── .powerapp/
+          └── (MCP metadata files)
+      ```
+
+      The `.powerapp/` directory is created automatically by the Canvas Authoring MCP
+      when `deploy` is called. Do not create it manually.
+
+  - name: design-phase
+    description: Plan screens, controls, and data sources with user approval
+    action: |
+      Use MCP tools to understand available building blocks:
+
+      ```
+      list_controls          # Get all available control types and their properties
+      list_data_sources      # Get connected data sources in the target environment
+      ```
+
+      Based on the requirements, plan:
+      1. Number of screens and their purpose (e.g., List, Detail, Form, Dashboard)
+      2. Controls per screen (Gallery, Form, DataTable, Button, Label, etc.)
+      3. Data sources to connect (Dataverse tables, SharePoint lists, etc.)
+      4. Navigation flow between screens
+
+      Generate a `canvas-app-plan.md` file documenting:
+      - Screen list with descriptions
+      - Controls per screen with data bindings
+      - Data source connections required
+      - Navigation and button actions
+
+      **Get explicit user approval of the plan before proceeding to build-phase.**
+      Do not start generating YAML until the plan is approved.
+
+  - name: build-phase
+    description: Generate .pa.yaml files for each screen
+    action: |
+      Generate `.pa.yaml` files for each planned screen following the approved plan.
+
+      Use the app template as a starting point:
+      - Reference: `templates/canvas-app/app.pa.yaml` for root app structure
+      - Reference: `data/canvas-app-yaml-format.md` for all syntax rules and property names
+
+      Key YAML syntax rules (from canvas-app-yaml-format.md):
+      - Control types are PascalCase: `Gallery`, `Button`, `Label`, `TextInput`
+      - Properties use camelCase: `Items`, `OnSelect`, `Text`, `Width`, `Height`
+      - Formula syntax is Power Fx — wrap in double quotes
+      - Screen files go in `src/screens/{ScreenName}.pa.yaml`
+      - The root `src/app.pa.yaml` lists all screens in order
+
+      Example screen structure:
+      ```yaml
+      Screens:
+        - {ScreenName}:
+            Properties:
+              LoadingSpinner: =LoadingSpinner.None
+            Children:
+              - {ControlName}:
+                  Control: Gallery
+                  Properties:
+                    Items: ={DataSourceName}
+                    Height: =Parent.Height
+                    Width: =Parent.Width
+      ```
+
+      Generate all screen files before moving to compile-iterate.
+
+  - name: compile-iterate
+    description: Compile via MCP, fix errors, and recompile until clean
+    action: |
+      Use the Canvas Authoring MCP compile tool to validate the generated YAML:
+
+      ```
+      compile_app --path ./src
+      ```
+
+      Review all errors returned. Common errors and fixes:
+
+      | Error | Fix |
+      |-------|-----|
+      | Unknown control type | Check spelling against `list_controls` output |
+      | Invalid property name | Check `list_controls` for valid properties per control |
+      | Formula parse error | Validate Power Fx syntax — check quotes and parentheses |
+      | Missing required property | Add the required property per control documentation |
+      | Data source not found | Run `list_data_sources` and use exact name from output |
+
+      Fix all errors in the `.pa.yaml` files, then recompile.
+      Repeat the fix-recompile cycle until `compile_app` returns no errors.
+
+      Do not proceed to deploy-app until compilation is fully clean.
+
+  - name: deploy-app
+    description: Deploy the compiled Canvas App and verify in Play mode
+    action: |
+      Deploy the app to Power Apps via MCP:
+
+      ```
+      deploy_app --path ./src --environment {environment_id}
+      ```
+
+      The MCP tool returns the app Play URL on success.
+      Open the Play URL in a browser (same browser profile as the tenant):
+
+      ```
+      https://apps.powerapps.com/play/e/{ENV_ID}/a/{APP_ID}
+      ```
+
+      Verify in Play mode:
+      1. All screens render without errors
+      2. Galleries and data tables load data from connected data sources
+      3. Navigation between screens works as planned
+      4. Forms submit and write back to Dataverse/SharePoint as designed
+      5. No red error banners or formula errors visible in the app
+
+      If errors appear in Play mode, return to build-phase, fix the relevant `.pa.yaml`,
+      recompile (compile-iterate), and redeploy.

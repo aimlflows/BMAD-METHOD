@@ -1,0 +1,431 @@
+name: site-seo
+description: Add robots.txt, sitemap, meta tags, Open Graph, Twitter Card, and favicon to a Power Pages code site
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: detect-framework
+    description: Identify the JS framework and routing strategy used by the site
+    action: |
+      Inspect `package.json` to determine the framework:
+      ```bash
+      cat package.json | grep -E '"react"|"vue"|"angular"|"astro"'
+      ```
+
+      Identify the routing strategy:
+      ```bash
+      # React — check for react-router-dom or TanStack Router
+      grep -r "react-router\|@tanstack/react-router" package.json
+
+      # Vue — check for vue-router
+      grep -r "vue-router" package.json
+
+      # Angular — uses @angular/router by default
+      grep -r "@angular/router" package.json
+
+      # Astro — uses file-based routing (src/pages/)
+      ls src/pages/
+      ```
+
+      Enumerate all routes to build the sitemap:
+
+      **React (react-router-dom):** Extract routes from the router definition file
+      (typically `src/router.tsx`, `src/App.tsx`, or `src/routes.ts`).
+
+      **Vue (vue-router):** Extract from `src/router/index.ts`.
+
+      **Angular:** Extract from `app-routing.module.ts` or `app.routes.ts`.
+
+      **Astro:** List all `.astro` and `.md` files under `src/pages/`:
+      ```bash
+      find src/pages -name "*.astro" -o -name "*.md" | sort
+      ```
+
+      Record:
+      - `{framework}`: react | vue | angular | astro
+      - `{routes}`: list of URL paths (e.g., /, /about, /contact, /apply)
+
+  - name: gather-preferences
+    description: Collect site metadata preferences from the user for SEO configuration
+    action: |
+      Collect the following from the user (prompt for each if not already provided):
+
+      | Field             | Example                                     | Used in                        |
+      |-------------------|---------------------------------------------|-------------------------------|
+      | Site name         | KYROS Power Platform Portal                 | OG title, Twitter title       |
+      | Description       | Enterprise-grade Power Platform tools       | meta description, OG, Twitter |
+      | Author            | Krisheastar                                 | meta author                   |
+      | Twitter handle    | @kyros_platform                             | Twitter Card creator          |
+      | Canonical base    | https://{subdomain}.powerappsportals.com    | canonical link rel            |
+      | Excluded paths    | /admin, /debug                              | robots.txt Disallow           |
+      | Priority map      | / = 1.0, /about = 0.8, /apply = 0.9        | sitemap priority              |
+      | Change frequency  | weekly (default) or per-route               | sitemap changefreq            |
+
+      Record all values as variables for use in subsequent steps.
+      If the user has no preference, use these defaults:
+      - Priority: 1.0 for /, 0.8 for all other routes
+      - Change frequency: weekly
+      - Excluded paths: none
+
+  - name: create-robots-txt
+    description: Generate robots.txt in the public/ directory
+    action: |
+      Create `public/robots.txt`:
+      ```
+      # robots.txt for {site_name}
+      User-agent: *
+      Allow: /
+
+      # Exclude admin and internal paths
+      Disallow: /Account/
+      Disallow: /api/
+      Disallow: /_api/
+      {additional_disallow_lines}
+
+      # Sitemap location
+      Sitemap: {canonical_base}/sitemap.xml
+      ```
+
+      Generate `{additional_disallow_lines}` from the `{excluded_paths}` list:
+      ```
+      Disallow: /admin
+      Disallow: /debug
+      ```
+
+      Place the file in the framework's static assets directory:
+      - React/Vue/Astro: `public/robots.txt`
+      - Angular: `src/robots.txt` (add to `assets` array in `angular.json`)
+
+      **Angular `angular.json` update:**
+      ```json
+      "assets": [
+        "src/favicon.ico",
+        "src/assets",
+        "src/robots.txt",
+        "src/sitemap.xml"
+      ]
+      ```
+
+      Verify the file will be included in the build output:
+      ```bash
+      npm run build && ls dist/robots.txt
+      ```
+
+  - name: generate-sitemap
+    description: Generate sitemap.xml with routes, priorities, and change frequencies
+    action: |
+      Create `scripts/generate-sitemap.mjs`:
+      ```javascript
+      import { writeFileSync } from 'fs';
+
+      const BASE_URL = '{canonical_base}';
+      const TODAY = new Date().toISOString().split('T')[0];
+
+      const routes = [
+        // Populate from the routes list discovered in detect-framework
+        { path: '/', priority: '1.0', changefreq: 'daily' },
+        { path: '/about', priority: '0.8', changefreq: 'weekly' },
+        { path: '/contact', priority: '0.8', changefreq: 'weekly' },
+        // Add all routes from {routes}
+      ];
+
+      const urls = routes
+        .map(r => `  <url>
+      <loc>${BASE_URL}${r.path}</loc>
+      <lastmod>${TODAY}</lastmod>
+      <changefreq>${r.changefreq}</changefreq>
+      <priority>${r.priority}</priority>
+    </url>`)
+        .join('\n');
+
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      ${urls}
+      </urlset>`;
+
+      writeFileSync('public/sitemap.xml', xml);
+      console.log(`Sitemap written: ${routes.length} URLs`);
+      ```
+
+      Add to `package.json` scripts:
+      ```json
+      "sitemap": "node scripts/generate-sitemap.mjs",
+      "prebuild": "node scripts/generate-sitemap.mjs"
+      ```
+
+      Run and verify:
+      ```bash
+      npm run sitemap
+      cat public/sitemap.xml | head -30
+      ```
+
+      The `prebuild` hook ensures the sitemap is always regenerated before `npm run build`.
+
+  - name: add-meta-tags
+    description: Add charset, viewport, canonical, Open Graph, and Twitter Card meta tags using framework-specific head management
+    action: |
+      **React — use react-helmet-async:**
+      ```bash
+      npm install react-helmet-async
+      ```
+
+      Wrap the app root with `HelmetProvider` in `src/main.tsx`:
+      ```tsx
+      import { HelmetProvider } from 'react-helmet-async';
+      // ...
+      <HelmetProvider><App /></HelmetProvider>
+      ```
+
+      Create `src/components/SeoHead.tsx`:
+      ```tsx
+      import { Helmet } from 'react-helmet-async';
+
+      interface SeoHeadProps {
+        title?: string;
+        description?: string;
+        canonical?: string;
+        image?: string;
+      }
+
+      const SITE_NAME = '{site_name}';
+      const DEFAULT_DESC = '{description}';
+      const BASE_URL = '{canonical_base}';
+      const TWITTER_HANDLE = '{twitter_handle}';
+
+      export function SeoHead({ title, description = DEFAULT_DESC, canonical, image }: SeoHeadProps) {
+        const fullTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
+        const canonicalUrl = canonical ?? BASE_URL;
+        return (
+          <Helmet>
+            <meta charSet="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>{fullTitle}</title>
+            <meta name="description" content={description} />
+            <meta name="author" content="{author}" />
+            <link rel="canonical" href={canonicalUrl} />
+            {/* Open Graph */}
+            <meta property="og:type" content="website" />
+            <meta property="og:title" content={fullTitle} />
+            <meta property="og:description" content={description} />
+            <meta property="og:url" content={canonicalUrl} />
+            <meta property="og:site_name" content={SITE_NAME} />
+            {image && <meta property="og:image" content={image} />}
+            {/* Twitter Card */}
+            <meta name="twitter:card" content="summary_large_image" />
+            <meta name="twitter:site" content={TWITTER_HANDLE} />
+            <meta name="twitter:creator" content={TWITTER_HANDLE} />
+            <meta name="twitter:title" content={fullTitle} />
+            <meta name="twitter:description" content={description} />
+            {image && <meta name="twitter:image" content={image} />}
+          </Helmet>
+        );
+      }
+      ```
+
+      Use `<SeoHead title="Page Title" />` on each page component.
+
+      ---
+
+      **Vue 3 — use @vueuse/head:**
+      ```bash
+      npm install @vueuse/head
+      ```
+
+      Register in `src/main.ts`:
+      ```typescript
+      import { createHead } from '@vueuse/head';
+      const head = createHead();
+      app.use(head);
+      ```
+
+      In each page component:
+      ```vue
+      <script setup>
+      import { useHead } from '@vueuse/head';
+      useHead({
+        title: 'Page Title | {site_name}',
+        meta: [
+          { name: 'description', content: '{description}' },
+          { property: 'og:title', content: 'Page Title' },
+          { property: 'og:description', content: '{description}' },
+          { name: 'twitter:card', content: 'summary_large_image' },
+          { name: 'twitter:site', content: '{twitter_handle}' }
+        ],
+        link: [{ rel: 'canonical', href: '{canonical_base}/current-path' }]
+      });
+      </script>
+      ```
+
+      ---
+
+      **Angular — use Angular Meta + Title services:**
+      ```typescript
+      // src/app/services/seo.service.ts
+      import { Injectable } from '@angular/core';
+      import { Meta, Title } from '@angular/platform-browser';
+
+      @Injectable({ providedIn: 'root' })
+      export class SeoService {
+        constructor(private meta: Meta, private title: Title) {}
+
+        updateSeo(data: { title?: string; description?: string; canonical?: string }) {
+          if (data.title) this.title.setTitle(`${data.title} | {site_name}`);
+          if (data.description) {
+            this.meta.updateTag({ name: 'description', content: data.description });
+            this.meta.updateTag({ property: 'og:description', content: data.description });
+            this.meta.updateTag({ name: 'twitter:description', content: data.description });
+          }
+          if (data.canonical) this.meta.updateTag({ rel: 'canonical', href: data.canonical });
+        }
+      }
+      ```
+
+      Call `seoService.updateSeo(...)` in each routed component's `ngOnInit`.
+
+      Add base meta tags to `src/index.html`:
+      ```html
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="author" content="{author}">
+      <meta property="og:site_name" content="{site_name}">
+      <meta name="twitter:card" content="summary_large_image">
+      <meta name="twitter:site" content="{twitter_handle}">
+      ```
+
+      ---
+
+      **Astro — use built-in `<head>` in layout:**
+      Create `src/layouts/BaseLayout.astro`:
+      ```astro
+      ---
+      interface Props {
+        title?: string;
+        description?: string;
+        canonical?: string;
+        image?: string;
+      }
+      const { title, description = '{description}', canonical = Astro.url.href, image } = Astro.props;
+      const fullTitle = title ? `${title} | {site_name}` : '{site_name}';
+      ---
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{fullTitle}</title>
+        <meta name="description" content={description} />
+        <meta name="author" content="{author}" />
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={fullTitle} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        {image && <meta property="og:image" content={image} />}
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:site" content="{twitter_handle}" />
+        <meta name="twitter:title" content={fullTitle} />
+        <meta name="twitter:description" content={description} />
+        {image && <meta name="twitter:image" content={image} />}
+        <slot name="head" />
+      </head>
+      <body><slot /></body>
+      </html>
+      ```
+
+  - name: generate-favicon
+    description: Generate an SVG favicon and link it in the site head
+    action: |
+      Create `public/favicon.svg` using the site's primary brand color:
+      ```svg
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+        <rect width="32" height="32" rx="6" fill="#0078d4"/>
+        <text
+          x="16" y="22"
+          font-family="Segoe UI, system-ui, sans-serif"
+          font-size="18"
+          font-weight="700"
+          fill="white"
+          text-anchor="middle"
+        >{site_initial}</text>
+      </svg>
+      ```
+
+      Replace `{site_initial}` with the first letter of the site name (e.g., `K` for KYROS).
+      Replace `#0078d4` with the brand primary color if different.
+
+      Add the favicon link to the HTML head (framework-specific):
+
+      **React (`public/index.html` or via react-helmet-async):**
+      ```html
+      <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+      ```
+
+      **Vue / Astro (static `index.html` or layout):**
+      ```html
+      <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+      ```
+
+      **Angular (`src/index.html`):**
+      Replace the default `<link rel="icon" ...>` with:
+      ```html
+      <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+      ```
+      Add `src/favicon.svg` to the `assets` array in `angular.json`.
+
+      SVG favicons are supported in all modern browsers and scale perfectly
+      for both standard and high-DPI displays without needing multiple PNG sizes.
+
+  - name: verify-and-commit
+    description: Build the site, verify SEO output in dist/, and commit the SEO additions
+    action: |
+      Rebuild the site (which also regenerates the sitemap via prebuild hook):
+      ```bash
+      npm run build
+      ```
+
+      Verify SEO files are present in `dist/`:
+      ```bash
+      ls dist/robots.txt dist/sitemap.xml dist/favicon.svg
+      ```
+
+      Spot-check meta tags in `dist/index.html`:
+      ```bash
+      grep -E 'og:|twitter:|canonical|description' dist/index.html
+      ```
+
+      Expected output includes:
+      - `<meta charset="utf-8">`
+      - `<meta name="viewport" ...>`
+      - `<meta name="description" content="...">`
+      - `<link rel="canonical" href="...">`
+      - `<meta property="og:title" ...>`
+      - `<meta property="og:description" ...>`
+      - `<meta name="twitter:card" ...>`
+
+      Deploy the updated site:
+      ```bash
+      pac pages upload-code-site --path ./dist --siteId {site_id}
+      ```
+
+      Validate the live sitemap is accessible:
+      ```powershell
+      Invoke-WebRequest -Uri "{canonical_base}/sitemap.xml" | Select-Object StatusCode, Content
+      ```
+
+      Validate robots.txt:
+      ```powershell
+      Invoke-WebRequest -Uri "{canonical_base}/robots.txt" | Select-Object StatusCode, Content
+      ```
+
+      Commit the SEO additions:
+      ```bash
+      git add public/robots.txt public/sitemap.xml public/favicon.svg \
+              src/ scripts/generate-sitemap.mjs
+      git commit -m "feat(seo): add robots.txt, sitemap, meta tags, OG, Twitter Card, favicon"
+      ```
+
+      **Optional validation tools:**
+      - Google Rich Results Test: https://search.google.com/test/rich-results
+      - Open Graph Debugger: https://developers.facebook.com/tools/debug/
+      - Twitter Card Validator: https://cards-dev.twitter.com/validator
+      - Lighthouse SEO audit: `npx lighthouse {canonical_base} --only-categories=seo`

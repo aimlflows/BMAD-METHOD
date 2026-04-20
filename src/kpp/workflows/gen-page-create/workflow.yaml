@@ -1,0 +1,239 @@
+name: gen-page-create
+description: Create and deploy a Generative Page (model-driven app custom page) using PAC CLI
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-prerequisites
+    description: Confirm Node.js and PAC CLI >= 2.3.1 are installed
+    action: |
+      ```bash
+      node --version    # Must be >= 18.x
+      pac --version     # Must be >= 2.3.1
+      ```
+
+      If PAC CLI is below 2.3.1, the `pac model genpage` command is not available.
+      Upgrade via:
+      ```bash
+      npm install -g pac-cli@latest
+      # or via dotnet tool:
+      dotnet tool update --global Microsoft.PowerApps.CLI
+      ```
+
+      Verify the `genpage` subcommand exists:
+      ```bash
+      pac model genpage --help
+      ```
+
+      If `genpage` is not listed, the PAC CLI version is too old — upgrade and retry.
+
+  - name: authenticate
+    description: Authenticate PAC CLI to the target environment
+    action: |
+      List existing auth profiles:
+      ```bash
+      pac auth list
+      ```
+
+      Select the correct environment (use the index number):
+      ```bash
+      pac auth select --index {n}
+      ```
+
+      Confirm the active organization:
+      ```bash
+      pac org who
+      ```
+
+      The output must show the intended environment name and URL.
+      If the wrong environment is active, select the correct auth profile before continuing.
+
+      If no auth profile exists for the target environment:
+      ```bash
+      pac auth create --environment https://{your-org}.crm.dynamics.com
+      ```
+      Follow the browser login flow.
+
+  - name: gather-requirements
+    description: Collect all requirements for the Generative Page before generating types
+    action: |
+      Gather the following before running any code generation commands:
+
+      1. **Page name** — PascalCase, no spaces (e.g., `FindingsDashboard`, `ProjectGrid`)
+      2. **Page type** — Grid (list view) or Form (single record edit/view)
+      3. **Data sources** — List of Dataverse entity logical names (NOT display names):
+         - Correct: `vit_sdlcfinding`, `account`, `contact`
+         - Incorrect: "SDLC Finding", "Accounts", "Contacts"
+         - Find logical names: PAC CLI `pac solution list` or Maker Portal > Tables > select table > Schema name
+      4. **Features** — Which capabilities are needed:
+         - Filtering, sorting, pagination (Grid)
+         - Inline editing, form validation (Form)
+         - Related entity columns (lookup columns)
+         - Custom actions (command bar buttons)
+      5. **Target app** — The model-driven app this page will be added to
+         (app display name or unique name, e.g., `msdyn_FieldService`)
+
+      Document these requirements — they drive all subsequent steps.
+
+  - name: generate-types
+    description: Run pac model genpage generate-types BEFORE writing any TSX code
+    action: |
+      CRITICAL: Always run `generate-types` before writing component code.
+      The generated `RuntimeTypes.ts` file defines all type-safe entity interfaces —
+      writing code without it leads to incorrect property names and runtime errors.
+
+      ```bash
+      pac model genpage generate-types \
+        --entities {entity1},{entity2} \
+        --outputdir ./src/types
+      ```
+
+      Example:
+      ```bash
+      pac model genpage generate-types \
+        --entities vit_sdlcfinding,vit_project \
+        --outputdir ./src/types
+      ```
+
+      Read the generated `RuntimeTypes.ts`:
+      ```bash
+      cat ./src/types/RuntimeTypes.ts
+      ```
+
+      Note the exact interface names, property names, and types generated.
+      These MUST be used verbatim in the TSX component — do not invent property names.
+
+      Common generated patterns:
+      - Entity interface: `I{EntityDisplayName}` (e.g., `IVit_Sdlcfinding`)
+      - Lookup property: `_{attribute}_value` for lookup display value
+      - Option set: `{attribute}` returns the integer code; use metadata for labels
+
+  - name: read-rules-reference
+    description: Read generative-pages-patterns.md before writing component code
+    action: |
+      Read the patterns reference file before writing any TSX:
+
+      ```
+      data/generative-pages-patterns.md
+      ```
+
+      Key rules enforced by this reference:
+      - Single-file component: entire page in one `.tsx` file (no subcomponents in separate files)
+      - Styling: use `makeStyles` + `tokens` from `@fluentui/react-components` (NO `createTheme`)
+      - Grid: use `DataGrid` from `@fluentui/react-components` (NOT `DetailsList` or custom table)
+      - Provider: wrap root element with `<FluentProvider theme={webLightTheme}>` (NOT `ThemeProvider`)
+      - Routing: NO React Router — model-driven apps handle navigation; use `Xrm.Navigation` for record open
+      - Data access: use `useDataverseQuery` hook from the generated runtime (NOT raw fetch/axios)
+      - No `createTheme` — Fluent UI v9 tokens only
+
+      If any pattern in the component you plan to write contradicts this reference, follow the reference.
+
+  - name: generate-tsx
+    description: Write the single-file TSX component using the template and generated types
+    action: |
+      Use the grid template as the starting point:
+      ```
+      templates/generative-page/sample-grid.tsx
+      ```
+
+      Replace the template placeholders:
+      - `{EntityInterface}` → the generated interface name from `RuntimeTypes.ts`
+      - `{entityLogicalName}` → the Dataverse entity logical name
+      - `{columns}` → `createTableColumn` entries using the generated property names
+      - `{PageTitle}` → human-readable page title
+
+      Required imports structure:
+      ```tsx
+      import {
+        DataGrid,
+        DataGridHeader,
+        DataGridHeaderCell,
+        DataGridBody,
+        DataGridRow,
+        DataGridCell,
+        createTableColumn,
+        FluentProvider,
+        webLightTheme,
+        makeStyles,
+        tokens,
+        TableColumnDefinition,
+      } from "@fluentui/react-components";
+      import { useDataverseQuery } from "@microsoft/powerplatform-component-framework/runtime";
+      import { I{Entity} } from "./types/RuntimeTypes";
+      ```
+
+      Do NOT add:
+      - React Router (`BrowserRouter`, `Route`, `useNavigate`)
+      - Custom theme objects (`createTheme({...})`)
+      - Multiple component files (one file only)
+      - Direct `fetch()` or `axios` calls to Dataverse API
+
+      For opening a record on row click, use:
+      ```tsx
+      Xrm.Navigation.openForm({ entityName: "{entityLogicalName}", entityId: record.id });
+      ```
+
+  - name: deploy-page
+    description: Upload the Generative Page to the model-driven app
+    action: |
+      **For a new page** (adding to sitemap for the first time):
+      ```bash
+      pac model genpage upload \
+        --path ./src/{PageName}.tsx \
+        --add-to-sitemap \
+        --app {app-unique-name} \
+        --area {sitemap-area-id} \
+        --group {sitemap-group-id}
+      ```
+
+      Example:
+      ```bash
+      pac model genpage upload \
+        --path ./src/FindingsDashboard.tsx \
+        --add-to-sitemap \
+        --app msdyn_sdlcsecurity \
+        --area SFA \
+        --group Overview
+      ```
+
+      **For updating an existing page** (already in sitemap):
+      ```bash
+      pac model genpage upload \
+        --path ./src/{PageName}.tsx \
+        --page-id {existing-page-id}
+      ```
+
+      The `--page-id` is the GUID of the existing custom page.
+      Find it in: Maker Portal → Apps → select model-driven app → Edit → Pages → select page → copy ID from URL.
+
+      After upload, publish the model-driven app to make the page live:
+      ```bash
+      pac solution publish
+      ```
+
+  - name: verify-in-browser
+    description: Open the model-driven app and verify the Generative Page renders correctly
+    action: |
+      Open the model-driven app in the browser:
+      ```
+      https://{org}.crm.dynamics.com/main.aspx?appid={app-id}
+      ```
+
+      Navigate to the area/group where the page was added via sitemap.
+      Verify:
+      1. The page loads without a white screen or JavaScript errors
+      2. The DataGrid renders with the expected columns from `RuntimeTypes.ts`
+      3. Data rows are populated from Dataverse (check network tab if empty)
+      4. Row click opens the correct record form via `Xrm.Navigation.openForm`
+      5. No TypeScript runtime errors in browser console
+
+      Optional — run Playwright end-to-end test if configured:
+      ```bash
+      npx playwright test tests/{page-name}.spec.ts
+      ```
+
+      If the page shows a blank screen:
+      - Check browser console for module import errors
+      - Verify `FluentProvider` wraps the root element
+      - Confirm the entity logical name matches exactly (case-sensitive in some API calls)
+      - Re-run `pac model genpage upload` — the previous upload may not have published correctly

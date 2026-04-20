@@ -1,0 +1,266 @@
+name: site-auth
+description: Configure Entra ID authentication, web roles, and table permissions for a Power Pages site
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: setup-entra-auth
+    description: Configure Microsoft Entra ID as the identity provider for the Power Pages site
+    action: |
+      **Important:** Authentication can only be configured and tested on a deployed site.
+      Local development (`npm run dev`) does not support Power Pages auth flows.
+      Complete the site-create workflow before this step.
+
+      Navigate to the Power Pages maker portal:
+      1. https://make.powerpages.microsoft.com → select your site → Security → Identity providers
+
+      Add Microsoft Entra ID provider:
+      - Provider type: Azure Active Directory (Entra ID)
+      - Client ID: from your Entra ID App Registration
+      - Client secret: from your Entra ID App Registration
+      - Authority: `https://login.microsoftonline.com/{tenant_id}`
+      - Redirect URI: `https://{subdomain}.powerappsportals.com/signin-{provider_name}`
+
+      **Create the Entra ID App Registration (if not already done):**
+      ```powershell
+      az ad app create `
+        --display-name "{site_name} Power Pages Auth" `
+        --web-redirect-uris "https://{subdomain}.powerappsportals.com/signin-{provider_name}" `
+        --sign-in-audience AzureADMyOrg
+      ```
+
+      Set `ProfileRedirectEnabled = false` in site settings to prevent automatic
+      profile page redirects after login (cleaner UX for code sites):
+      - Power Pages maker → Site settings → Search `Authentication/Registration/ProfileRedirectEnabled`
+      - Set value to `false`
+
+      **Test on deployed site only:**
+      - Anonymous users: can access public pages
+      - Authenticated users: redirected to Entra ID login, returned to site with session cookie
+      - Do NOT test auth flows on `localhost` — the redirect URI will not match
+
+  - name: create-web-roles
+    description: Create web roles with UUIDs for role-based access control
+    action: |
+      Web roles control which users can access which table permissions and pages.
+      Each role requires a unique UUID — generate using the KPP utility:
+
+      ```bash
+      node bmad/src/kpp/data/generate-uuid.js
+      ```
+      Run once per role and record the UUID.
+
+      Define web roles in YAML format under `.powerpages-site/web-roles/`:
+
+      ```yaml
+      # .powerpages-site/web-roles/authenticated-users.yml
+      adx_name: Authenticated Users
+      adx_webroleid: {uuid-1}
+      adx_authenticatedusers: true
+      adx_anonymoususers: false
+      ```
+
+      ```yaml
+      # .powerpages-site/web-roles/applicant.yml
+      adx_name: Applicant
+      adx_webroleid: {uuid-2}
+      adx_authenticatedusers: false
+      adx_anonymoususers: false
+      ```
+
+      ```yaml
+      # .powerpages-site/web-roles/reviewer.yml
+      adx_name: Reviewer
+      adx_webroleid: {uuid-3}
+      adx_authenticatedusers: false
+      adx_anonymoususers: false
+      ```
+
+      **One role per access flag** — do not combine multiple privilege levels into a single role.
+      Assign users to roles via Dataverse:
+      ```powershell
+      # Assign contact to web role
+      pac data upsert --table adx_webrole_contact `
+        --data '{ "adx_webroleid": "{uuid}", "contactid": "{contact_id}" }'
+      ```
+
+  - name: configure-table-permissions
+    description: Set up Dataverse table permissions with correct scope, CRUD flags, and parent chains
+    action: |
+      Table permissions control which Dataverse tables are accessible through Power Pages.
+      Configure them in the Power Pages maker portal or via YAML files.
+
+      **Permission scopes:**
+      | Scope    | When to use                                              |
+      |----------|----------------------------------------------------------|
+      | Global   | Any record of this table, regardless of owner            |
+      | Contact  | Only records owned by or related to the logged-in user   |
+      | Account  | Records related to the user's parent account             |
+      | Self     | Only the contact record itself                           |
+      | Parent   | Child records via a lookup to a parent with permission   |
+
+      For each table, define a YAML file in `.powerpages-site/table-permissions/`:
+      ```yaml
+      # .powerpages-site/table-permissions/kpp-applications-read.yml
+      adx_entityname: kpp_application
+      adx_entitypermissionid: {uuid}
+      adx_scope: Global          # Global | Contact | Account | Self | Parent
+      adx_read: true
+      adx_write: false
+      adx_create: false
+      adx_delete: false
+      adx_append: false          # Required when this entity is the child in a relationship
+      adx_appendto: false        # Required when this entity is the parent in a relationship
+      adx_websiteid:             # leave blank — resolved from site context
+      webroles:
+        - adx_webroleid: {authenticated-users-uuid}
+      ```
+
+      **Append / AppendTo rules:**
+      - Set `adx_append: true` on the CHILD entity when creating/updating records that
+        have a lookup to a parent (e.g., Application → Account)
+      - Set `adx_appendto: true` on the PARENT entity when child records are associated to it
+      - Both must be set for the relationship to work end-to-end
+
+      **Parent-chain permissions for $expand:**
+      If a Web API query uses `$expand=kpp_AccountId($select=name,accountnumber)`,
+      you must have a table permission for `account` as well (can be Contact or Global scope).
+      Without it, the `$expand` is silently dropped and the expanded property is absent
+      from the response — not a 403, just missing data.
+
+      Add permissions for every table referenced in `$expand` clauses.
+
+  - name: build-auth-components
+    description: Build framework-specific auth UI components — note client-side auth is UX only
+    action: |
+      **Critical constraint:** All Power Pages auth logic runs server-side.
+      Client-side auth components are UX helpers only — they cannot grant or deny access.
+      Server-side table permissions and web roles are the actual security boundary.
+
+      **React — useAuth hook:**
+      ```typescript
+      // src/hooks/useAuth.ts
+      import { useState, useEffect } from 'react';
+
+      interface AuthUser {
+        id: string;
+        name: string;
+        email: string;
+        roles: string[];
+      }
+
+      export function useAuth() {
+        const [user, setUser] = useState<AuthUser | null>(null);
+        const [loading, setLoading] = useState(true);
+
+        useEffect(() => {
+          // Power Pages exposes current user via /_api/data/v9.2/contacts
+          // or via the global _msdyn365__webapi context object
+          const ctx = (window as any)._msdyn365__webapi;
+          if (ctx?.currentUser) {
+            setUser({
+              id: ctx.currentUser.Id,
+              name: ctx.currentUser.Name,
+              email: ctx.currentUser.Email,
+              roles: ctx.currentUser.Roles ?? []
+            });
+          }
+          setLoading(false);
+        }, []);
+
+        const login = () => { window.location.href = '/Account/Login/ExternalLogin?provider={provider_name}'; };
+        const logout = () => { window.location.href = '/Account/Login/LogOff'; };
+
+        return { user, loading, login, logout, isAuthenticated: user !== null };
+      }
+      ```
+
+      **Vue 3 — useAuth composable:**
+      ```typescript
+      // src/composables/useAuth.ts
+      import { ref, onMounted } from 'vue';
+
+      export function useAuth() {
+        const user = ref<{ id: string; name: string; roles: string[] } | null>(null);
+        const loading = ref(true);
+
+        onMounted(() => {
+          const ctx = (window as any)._msdyn365__webapi;
+          if (ctx?.currentUser) {
+            user.value = { id: ctx.currentUser.Id, name: ctx.currentUser.Name, roles: ctx.currentUser.Roles ?? [] };
+          }
+          loading.value = false;
+        });
+
+        const login = () => { window.location.href = '/Account/Login/ExternalLogin?provider={provider_name}'; };
+        const logout = () => { window.location.href = '/Account/Login/LogOff'; };
+
+        return { user, loading, login, logout };
+      }
+      ```
+
+      **Angular — AuthGuard:**
+      ```typescript
+      // src/app/guards/auth.guard.ts
+      import { inject } from '@angular/core';
+      import { CanActivateFn, Router } from '@angular/router';
+      import { AuthService } from '../services/auth.service';
+
+      export const authGuard: CanActivateFn = () => {
+        const auth = inject(AuthService);
+        const router = inject(Router);
+        if (!auth.isAuthenticated()) {
+          window.location.href = '/Account/Login/ExternalLogin?provider={provider_name}';
+          return false;
+        }
+        return true;
+      };
+      ```
+
+      **Reminder:** These guards prevent navigation in the SPA but do NOT protect data.
+      A user can bypass client-side guards and call the Web API directly.
+      All data security is enforced by Dataverse table permissions.
+
+  - name: deploy-and-verify
+    description: Deploy the auth-configured site and verify anonymous, login, role, and permission flows
+    action: |
+      Build and deploy:
+      ```bash
+      npm run build
+      pac pages upload-code-site --path ./dist --siteId {site_id}
+      ```
+
+      If web role and table permission YAML files were used, sync them:
+      ```powershell
+      pac pages upload --path .powerpages-site --siteId {site_id}
+      ```
+
+      Verification checklist:
+
+      **Anonymous access:**
+      - [ ] Public pages load without login prompt
+      - [ ] Anonymous Web API reads work for tables with Global/Anonymous permission
+      - [ ] Protected pages redirect to login
+
+      **Authenticated access:**
+      - [ ] Entra ID login flow completes and returns to the site
+      - [ ] `useAuth().user` / composable shows correct name and email after login
+      - [ ] User's roles appear in `_msdyn365__webapi.currentUser.Roles`
+
+      **Role-based access:**
+      - [ ] Applicant role: can create records, cannot read others' records
+      - [ ] Reviewer role: can read all records in scope
+      - [ ] Unauthenticated: cannot access role-protected pages or tables
+
+      **Permission audit:**
+      - [ ] $expand queries return related data (parent chain permission configured)
+      - [ ] Append/AppendTo enabled where associations are created
+      - [ ] No unexpected 403 on reads (check table permission scope)
+
+      If a Web API call returns 403:
+      1. Check the table permission exists for the entity
+      2. Confirm the web role is assigned to the table permission
+      3. Confirm the logged-in contact is assigned to the web role
+      4. For $expand: confirm related entity also has a table permission
+
+      Run site-test workflow for automated permission audit coverage.

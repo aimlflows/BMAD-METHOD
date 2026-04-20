@@ -1,0 +1,236 @@
+name: site-integrate
+description: Integrate a Power Pages code site with Dataverse using Web API, Server Logic, or Cloud Flows
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: determine-integration-type
+    description: Choose the correct integration pattern based on the operation type and security requirements
+    action: |
+      Use this decision table to select the integration pattern:
+
+      | Operation type                          | Pattern          | Reason                                        |
+      |-----------------------------------------|------------------|-----------------------------------------------|
+      | Simple CRUD reads (anonymous or auth)   | Web API          | Direct OData, fastest, use table permissions  |
+      | Validated writes (business rules apply) | Server Logic     | Server-enforced validation, single round-trip |
+      | Multi-step (email + create + notify)    | Cloud Flow       | Orchestration, connectors, retry logic        |
+      | Third-party system calls                | Cloud Flow       | Avoid exposing external credentials to client |
+      | File upload / binary data               | Cloud Flow       | Multipart handling via HTTP connector         |
+
+      **Secure Action Principle:**
+      Never expose secrets, API keys, or privileged Dataverse operations directly to
+      client-side JavaScript. Apply this principle to select the pattern:
+      - If the client can call Dataverse OData safely with user permissions → Web API
+      - If the operation needs elevated permissions or custom validation → Server Logic
+      - If the operation calls external systems or requires connector credentials → Cloud Flow
+
+      Confirm the integration type with the user before proceeding.
+      Record choice as `{integration_type}` (webapi | server-logic | cloud-flow).
+
+  - name: implement-webapi
+    description: Implement direct Dataverse Web API calls using the typed webapi-client
+    action: |
+      This step applies when `{integration_type}` is `webapi`.
+
+      Copy the Web API client template:
+      ```bash
+      cp bmad/src/kpp/templates/power-pages/webapi-client.ts src/lib/webapi-client.ts
+      ```
+
+      The client template provides:
+      - `getRecords(entitySetName, options)` — OData query with $select, $filter, $expand
+      - `createRecord(entitySetName, data)` — POST with anti-forgery token
+      - `updateRecord(entitySetName, id, data)` — PATCH
+      - `deleteRecord(entitySetName, id)` — DELETE
+      - Automatic `__RequestVerificationToken` header injection from the page cookie
+
+      Generate typed methods for each Dataverse table:
+      ```typescript
+      // src/lib/{entity}-service.ts
+      import { getRecords, createRecord } from './webapi-client';
+
+      export interface {Entity} {
+        {entity_logical_name}id: string;
+        {field_logical_name}: string;
+        // ... add fields from Dataverse entity metadata
+      }
+
+      export const get{Entities} = (filter?: string) =>
+        getRecords<{Entity}>('{entity_set_name}', { filter });
+
+      export const create{Entity} = (data: Omit<{Entity}, '{entity_logical_name}id'>) =>
+        createRecord('{entity_set_name}', data);
+      ```
+
+      **Entity set name rule:** Use the exact `EntitySetName` from Dataverse metadata.
+      Do NOT pluralize manually — use `pac data export` or Dataverse metadata API:
+      ```powershell
+      pac data export --table {entity_logical_name}
+      ```
+      Or query: `GET /api/data/v9.2/EntityDefinitions(LogicalName='{entity}')?$select=EntitySetName`
+
+      Configure table permissions in Power Pages (required for Web API access):
+      - Go to Power Pages maker → Security → Table permissions
+      - Add permission for each table: scope = Global or Contact (see site-auth workflow)
+      - Assign to the appropriate web role (Authenticated Users or custom role)
+
+  - name: implement-server-logic
+    description: Implement server-side validated writes using Power Pages Server Logic
+    action: |
+      This step applies when `{integration_type}` is `server-logic`.
+
+      **Prerequisite:** Verify the `.powerpages-site` directory exists at the project root.
+      This is created when the site is linked via `pac pages download`:
+      ```powershell
+      pac pages download --path . --siteId {site_id}
+      ```
+
+      Copy the server logic template:
+      ```bash
+      cp bmad/src/kpp/templates/power-pages/server-logic.js .powerpages-site/web-files/server-logic.js
+      ```
+
+      **5-function limit:** Power Pages Server Logic supports a maximum of 5 exported functions
+      per file. Plan the API surface carefully before implementation.
+
+      Server logic file structure:
+      ```javascript
+      // .powerpages-site/web-files/server-logic.js
+      // Max 5 exported async functions
+
+      export async function submitApplication(context) {
+        // context.request — incoming request body
+        // context.dataverse — authenticated Dataverse client (elevated permissions)
+        // context.response — set status and body
+
+        const { applicantName, email } = await context.request.json();
+
+        // Validate first
+        if (!applicantName || !email) {
+          context.response.status = 400;
+          context.response.body = { error: 'applicantName and email are required' };
+          return;
+        }
+
+        // Write to Dataverse in the same call (validate + write, single round-trip)
+        const result = await context.dataverse.createRecord('kpp_applications', {
+          kpp_name: applicantName,
+          kpp_email: email,
+          kpp_status: 'Submitted'
+        });
+
+        context.response.status = 201;
+        context.response.body = { id: result.id };
+      }
+      ```
+
+      Call from the client (React/Vue/Angular):
+      ```typescript
+      const response = await fetch('/_api/server-logic/submitApplication', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          '__RequestVerificationToken': document.querySelector(
+            'input[name="__RequestVerificationToken"]'
+          )?.value ?? ''
+        },
+        body: JSON.stringify({ applicantName, email })
+      });
+      ```
+
+  - name: implement-cloud-flow
+    description: Implement Cloud Flow integration for multi-step or external system operations
+    action: |
+      This step applies when `{integration_type}` is `cloud-flow`.
+
+      Copy the Cloud Flow consumer template:
+      ```bash
+      cp bmad/src/kpp/templates/power-pages/cloudflow-consumer.yml .github/workflows/cloudflow-consumer.yml
+      ```
+
+      The template provides the trigger and response shape for:
+      - Power Pages HTTP trigger → Cloud Flow → external system / Dataverse / email
+
+      Wire the anti-forgery token and double-stringify pattern.
+
+      **Anti-forgery token (required for all POST requests):**
+      Power Pages requires `__RequestVerificationToken` on all state-changing requests.
+      Retrieve it from the hidden form field injected by Power Pages:
+      ```typescript
+      function getAntiForgeryToken(): string {
+        return (
+          document.querySelector<HTMLInputElement>(
+            'input[name="__RequestVerificationToken"]'
+          )?.value ?? ''
+        );
+      }
+      ```
+
+      **Double-stringify pattern (required for Cloud Flow HTTP trigger body):**
+      Cloud Flow HTTP trigger parses the body once. If the body contains JSON,
+      you must `JSON.stringify` the inner payload:
+      ```typescript
+      const payload = {
+        // Cloud Flow expects a flat string for the inner data
+        data: JSON.stringify({ applicantName, email, timestamp: new Date().toISOString() })
+      };
+
+      const response = await fetch('{cloud_flow_trigger_url}', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          '__RequestVerificationToken': getAntiForgeryToken()
+        },
+        body: JSON.stringify(payload)  // outer stringify
+      });
+      ```
+
+      In the Cloud Flow, use a Parse JSON action on `triggerBody()?['data']` with
+      a schema generated from a sample payload.
+
+      Set the Cloud Flow trigger URL in an environment variable — never hardcode in source:
+      ```typescript
+      // src/config/env.ts
+      export const CLOUD_FLOW_URL = import.meta.env.VITE_CLOUD_FLOW_URL;
+      ```
+      Add `VITE_CLOUD_FLOW_URL=https://prod-xx.westus.logic.azure.com/...` to `.env.local`.
+
+  - name: verify-integration
+    description: Build, deploy, and test the integration, including common 403 troubleshooting
+    action: |
+      Build and deploy:
+      ```bash
+      npm run build
+      pac pages upload-code-site --path ./dist --siteId {site_id}
+      ```
+
+      Test each integration point:
+
+      **Web API verification:**
+      ```javascript
+      // Browser console on the deployed site
+      fetch('/api/data/v9.2/{entity_set_name}?$top=1', {
+        headers: { 'OData-MaxVersion': '4.0', 'OData-Version': '4.0' }
+      }).then(r => r.json()).then(console.log);
+      ```
+
+      **Server Logic verification:**
+      ```javascript
+      fetch('/_api/server-logic/submitApplication', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ applicantName: 'Test', email: 'test@example.com' })
+      }).then(r => r.json()).then(console.log);
+      ```
+
+      **Common 403 troubleshooting:**
+
+      | Error                         | Cause                                          | Fix                                                  |
+      |-------------------------------|------------------------------------------------|------------------------------------------------------|
+      | 403 on Web API read           | Table permission missing                       | Add Global/Contact scope permission, assign web role |
+      | 403 on Web API write          | Write permission not granted                   | Enable Create/Update/Delete on the table permission  |
+      | 403 on Server Logic           | Missing anti-forgery token                     | Include `__RequestVerificationToken` header          |
+      | 403 on Cloud Flow trigger     | IP restriction on Logic App                    | Add Power Pages egress IPs to Logic App allow-list   |
+      | 403 on $expand                | Child table permission missing                 | Add table permission for the related entity          |
+      | 401 on all requests           | Session expired or anonymous access disabled   | Re-login or enable anonymous web role on table perm  |

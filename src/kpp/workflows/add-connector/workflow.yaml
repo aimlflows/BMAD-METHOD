@@ -1,0 +1,168 @@
+name: add-connector
+description: Add a PAC Code connector data source to a Power Apps Code App
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: discover-connections
+    description: List available connections in the current environment
+    action: |
+      Run the following in PowerShell to get all available connections and their IDs:
+
+      ```powershell
+      pac connection list
+      ```
+
+      Record the connection ID (`-c`) and display name for the connector you need.
+      This ID is required for `pac code add-data-source`.
+
+      If no connection exists for the required service, create one in Power Apps maker portal:
+      Data > Connections > New connection → select the connector → authenticate.
+
+  - name: identify-connector-type
+    description: Determine the connector pattern based on connector type
+    action: |
+      Route to the correct connector pattern based on the connector name:
+
+      | Connector | Pattern | Notes |
+      |-----------|---------|-------|
+      | Dataverse | tabular | Use `-c -d -t` flags; entity logical name for `-t` |
+      | SharePoint | tabular | Use `-c -d -t`; `-d` = site URL, `-t` = list name |
+      | Excel Online (Business) | tabular | Use `-c -d -t`; `-d` = file path, `-t` = table name |
+      | OneDrive for Business | tabular | Use `-c -d -t`; `-d` = folder, `-t` = file |
+      | Office 365 Users | non-tabular | Use `-c` only; no dataset/table |
+      | Office 365 Outlook | non-tabular | Use `-c` only; no dataset/table |
+      | Microsoft Teams | non-tabular | Use `-c` only; no dataset/table |
+      | Azure DevOps | non-tabular | Use `-c` only; requires HttpRequest body fix |
+      | Copilot Studio | non-tabular | Use `-c` only; use copilot-integrate workflow instead |
+      | Generic REST | non-tabular | Use `-c` only; custom connector |
+
+      Confirm the pattern before proceeding to the next step.
+
+  - name: invoke-pac-add-data-source
+    description: Add the connector data source via PAC CLI
+    action: |
+      Run from the Code App root directory (where `power.config.json` lives).
+
+      **Tabular connectors** (Dataverse, SharePoint, Excel, OneDrive):
+      ```bash
+      pac code add-data-source \
+        -a {connector_api_name} \
+        -c {connection_id} \
+        -d {dataset_name} \
+        -t {table_name}
+      ```
+
+      Examples:
+      ```bash
+      # Dataverse table
+      pac code add-data-source -a dataverse -c abc123 -d default -t vit_finding
+
+      # SharePoint list
+      pac code add-data-source -a sharepointonline -c def456 \
+        -d https://contoso.sharepoint.com/sites/MySite -t "Project Tasks"
+
+      # Excel Online table
+      pac code add-data-source -a excelonlinebusiness -c ghi789 \
+        -d /drives/b!abc/root:/Reports.xlsx:/workbook -t "FindingsTable"
+      ```
+
+      **Non-tabular connectors** (Office 365, Teams, Azure DevOps, custom):
+      ```bash
+      pac code add-data-source \
+        -a {connector_api_name} \
+        -c {connection_id}
+      ```
+
+      Examples:
+      ```bash
+      # Office 365 Users
+      pac code add-data-source -a office365users -c jkl012
+
+      # Microsoft Teams
+      pac code add-data-source -a teams -c mno345
+
+      # Azure DevOps
+      pac code add-data-source -a visualstudioteamservices -c pqr678
+      ```
+
+      The CLI generates typed service files in `src/generated/services/`.
+
+  - name: apply-connector-fixes
+    description: Apply known connector-specific fixes after data source generation
+    action: |
+      Apply the appropriate fix for the connector type:
+
+      **Azure DevOps — HttpRequest param-to-body fix:**
+      The generated service passes query params where Azure DevOps expects a JSON body.
+      Open the generated service file and change:
+      ```typescript
+      // BEFORE (generated, broken):
+      connector.invoke("HttpRequest", { method: "GET", params: { ... } })
+
+      // AFTER (fixed):
+      connector.invoke("HttpRequest", {
+        method: "POST",
+        body: JSON.stringify({ method: "GET", url: "...", ... })
+      })
+      ```
+
+      **SharePoint — Column name encoding fix:**
+      SharePoint column names with spaces are URL-encoded in the generated service.
+      Search for `%20` in the generated file and replace with the actual column internal name
+      (no spaces, use `_x0020_` encoding if required by the list schema).
+
+      **Excel Online — Table format validation:**
+      The Excel file must have a named Table (not just a range).
+      In Excel: select data range → Insert → Table → check "My table has headers" → name the table.
+      Re-run `pac code add-data-source` if the table name changed.
+
+      **No fix needed for:** Dataverse, Office 365 Users, Office 365 Outlook, Teams, generic connectors.
+
+  - name: wire-to-app
+    description: Import the generated service and wire it into the app
+    action: |
+      Import the generated service in your component or hook file:
+
+      ```typescript
+      // Import the generated service (path varies by connector)
+      import { {ConnectorName}Service } from "../generated/services/{ConnectorName}Service";
+
+      // Instantiate with the connector context
+      const service = new {ConnectorName}Service(connectorManager.getConnector("{connector_api_name}"));
+
+      // Use in a React hook (TanStack Query pattern):
+      const { data, isLoading } = useQuery({
+        queryKey: ["{connector_api_name}", "list"],
+        queryFn: () => service.getItems(),
+      });
+      ```
+
+      CRITICAL: Always use the generated service — never call the connector API directly.
+      All connector access must go through the generated `src/generated/services/` files.
+
+      For non-tabular connectors, check the generated service for the available method names
+      (they differ per connector, e.g., `sendEmail()`, `getUser()`, `sendMessage()`).
+
+  - name: build-and-verify
+    description: Build the app and verify connector integration
+    action: |
+      ```bash
+      npm run build
+      ```
+
+      Verify the build succeeds with no TypeScript errors.
+      Then push to Power Apps:
+
+      ```bash
+      pac code push
+      ```
+
+      Test the connector in the running app:
+      1. Open the Play URL from `power.config.json` (appId + environment)
+      2. Confirm data loads from the connector
+      3. Check browser console — no 401/403 errors means the connection is wired correctly
+
+      CRITICAL: The app must always use connectors (via generated services) for external data.
+      Never make direct API calls (fetch/axios) to external services from Code App components.
+      All external data access must go through `pac code add-data-source` generated services.

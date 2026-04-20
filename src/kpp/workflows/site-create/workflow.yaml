@@ -1,0 +1,265 @@
+name: site-create
+description: Scaffold, build, deploy, and activate a new Power Pages site using a modern JS framework
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-prerequisites
+    description: Confirm Node.js LTS and PAC CLI are installed and up to date
+    action: |
+      Verify required tools are installed and on PATH:
+
+      ```powershell
+      # Node.js LTS (18.x or 20.x required)
+      node --version
+      npm --version
+
+      # PAC CLI (Power Platform CLI)
+      pac --version
+      ```
+
+      If Node.js is missing or below LTS:
+      - Download LTS from https://nodejs.org (use the "LTS" installer, not "Current")
+      - Verify after install: `node --version` should show v18.x or v20.x
+
+      If PAC CLI is missing:
+      ```powershell
+      dotnet tool install --global Microsoft.PowerApps.CLI.Tool
+      pac --version
+      ```
+
+      Verify PAC CLI is authenticated to the target environment:
+      ```powershell
+      pac auth list
+      pac org who
+      ```
+
+      If not authenticated:
+      ```powershell
+      pac auth create --environment https://{org_name}.crm.dynamics.com
+      ```
+
+      Confirm the target Power Pages environment:
+      - Environment must have Power Pages capacity (check admin.powerplatform.microsoft.com)
+      - User must have System Administrator or Power Pages Administrator role
+
+  - name: choose-framework
+    description: Select the JS framework for the site based on project requirements
+    action: |
+      Choose the appropriate framework using this decision table:
+
+      | Requirement                        | Recommended Framework |
+      |------------------------------------|----------------------|
+      | Complex SPA, team knows React      | React (Vite)         |
+      | Progressive enhancement, SEO-first | Astro                |
+      | Vue ecosystem preference           | Vue 3 (Vite)         |
+      | Enterprise Angular team            | Angular              |
+      | Static/content-heavy site          | Astro                |
+
+      **Power Pages constraints:**
+      - No SSR — all frameworks must output static HTML + JS bundles
+      - Single `dist/` output directory uploaded via `pac pages upload-code-site`
+      - Design tokens must integrate with Power Pages Bootstrap 5 theme variables
+
+      Confirm the choice with the user before proceeding to scaffold.
+      Record the selected framework as `{framework}` for subsequent steps.
+
+  - name: scaffold-project
+    description: Scaffold the project using the framework CLI and apply Power Pages design tokens
+    action: |
+      Create the project in a new directory named `{site_name}/`:
+
+      **React (Vite):**
+      ```bash
+      npm create vite@latest {site_name} -- --template react-ts
+      cd {site_name}
+      npm install
+      ```
+
+      **Vue 3 (Vite):**
+      ```bash
+      npm create vite@latest {site_name} -- --template vue-ts
+      cd {site_name}
+      npm install
+      ```
+
+      **Angular:**
+      ```bash
+      npx @angular/cli new {site_name} --routing --style=scss
+      cd {site_name}
+      ```
+
+      **Astro:**
+      ```bash
+      npm create astro@latest {site_name}
+      cd {site_name}
+      npm install
+      ```
+
+      Apply Power Pages design tokens (Bootstrap 5 CSS variables):
+      Create `src/styles/power-pages-tokens.css`:
+      ```css
+      /* Power Pages Bootstrap 5 theme tokens — override to match site theme */
+      :root {
+        --bs-primary: #0078d4;
+        --bs-secondary: #605e5c;
+        --bs-body-font-family: 'Segoe UI', system-ui, sans-serif;
+        --bs-body-font-size: 1rem;
+        --bs-border-radius: 0.375rem;
+      }
+      ```
+
+      Import in the root entry file (`main.ts`, `main.js`, or `src/index.astro`).
+
+      Add a `.powerpages` marker file at the project root:
+      ```json
+      { "framework": "{framework}", "siteId": "", "subdomain": "" }
+      ```
+      This file will be updated in the activate-site step.
+
+  - name: build-site
+    description: Build the site for production and verify the dist/ output
+    action: |
+      Run the production build:
+
+      **React / Vue / Astro:**
+      ```bash
+      npm run build
+      ```
+
+      **Angular:**
+      ```bash
+      npm run build -- --configuration production
+      ```
+
+      Verify the `dist/` directory (or `dist/browser/` for Angular) contains:
+      - `index.html` — entry point (must exist at root of dist)
+      - `assets/` — bundled JS and CSS files
+      - No server-side files (`.server.js`, `api/` routes) — Power Pages is static-only
+
+      **Astro note:** Ensure `output: 'static'` is set in `astro.config.mjs`:
+      ```js
+      import { defineConfig } from 'astro/config';
+      export default defineConfig({ output: 'static' });
+      ```
+
+      Check bundle size:
+      ```bash
+      du -sh dist/
+      ```
+      Target: < 50 MB total. Large bundles slow Power Pages CDN delivery.
+
+  - name: deploy-site
+    description: Upload the built site to Power Pages using the correct PAC CLI command
+    action: |
+      **CRITICAL:** Always use `pac pages upload-code-site`. NEVER use `pac pages upload`.
+      `pac pages upload` targets liquid/web templates — it will corrupt a code site.
+
+      Navigate to the project root (where `package.json` lives) and run:
+      ```powershell
+      pac pages upload-code-site `
+        --path ./dist `
+        --siteId {power_pages_site_id}
+      ```
+
+      To find the Site ID:
+      ```powershell
+      pac pages list
+      ```
+      Copy the GUID from the `SiteId` column for the target site.
+
+      If no site exists yet (first deploy), create one in the Power Pages maker portal:
+      1. Go to https://make.powerpages.microsoft.com
+      2. Create site → Blank layout → give it a name
+      3. Copy the Site ID from the URL or `pac pages list`
+
+      Expected successful output:
+      ```
+      Successfully uploaded code site to Power Pages.
+      Site ID: {site_id}
+      ```
+
+      If upload fails with "site not found": verify the Site ID and that the PAC CLI
+      auth profile points to the correct environment.
+
+  - name: activate-site
+    description: Activate the site via Power Pages REST API and poll until live
+    action: |
+      Activate the site using the Power Pages REST API.
+      First acquire an access token:
+      ```powershell
+      $token = (az account get-access-token `
+        --resource https://{org_name}.crm.dynamics.com `
+        --query accessToken -o tsv)
+      ```
+
+      Trigger site activation (publish):
+      ```powershell
+      Invoke-RestMethod `
+        -Method POST `
+        -Uri "https://{org_name}.crm.dynamics.com/api/data/v9.2/powerpagesites({site_id})/Microsoft.Dynamics.CRM.msdyn_PublishPortal" `
+        -Headers @{ Authorization = "Bearer $token"; "Content-Type" = "application/json" } `
+        -Body "{}"
+      ```
+
+      Set the subdomain (if not already configured):
+      ```powershell
+      Invoke-RestMethod `
+        -Method PATCH `
+        -Uri "https://{org_name}.crm.dynamics.com/api/data/v9.2/powerpagesites({site_id})" `
+        -Headers @{ Authorization = "Bearer $token"; "Content-Type" = "application/json" } `
+        -Body '{ "msdyn_subdomain": "{desired_subdomain}" }'
+      ```
+
+      Poll for site status — poll every 30 seconds for up to 5 minutes:
+      ```powershell
+      $deadline = (Get-Date).AddMinutes(5)
+      do {
+        Start-Sleep -Seconds 30
+        $site = Invoke-RestMethod `
+          -Uri "https://{org_name}.crm.dynamics.com/api/data/v9.2/powerpagesites({site_id})?`$select=msdyn_sitevisibility,msdyn_primarydomainname" `
+          -Headers @{ Authorization = "Bearer $token" }
+        Write-Host "Status: $($site.msdyn_sitevisibility) | URL: $($site.msdyn_primarydomainname)"
+      } while ($site.msdyn_sitevisibility -ne 2 -and (Get-Date) -lt $deadline)
+      ```
+
+      `msdyn_sitevisibility = 2` means the site is public and live.
+
+      Update `.powerpages` marker with confirmed subdomain:
+      ```json
+      { "framework": "{framework}", "siteId": "{site_id}", "subdomain": "{subdomain}" }
+      ```
+
+  - name: verify-site
+    description: Open the live site URL and confirm it loads, then suggest follow-up workflows
+    action: |
+      Construct the live site URL:
+      ```
+      https://{subdomain}.powerappsportals.com
+      ```
+      Or if a custom domain was configured:
+      ```
+      https://{custom_domain}
+      ```
+
+      Open in the default browser:
+      ```powershell
+      Start-Process "https://{subdomain}.powerappsportals.com"
+      ```
+
+      Verify:
+      - [ ] Site loads without errors (no 404, 500, or blank page)
+      - [ ] `index.html` renders the expected root component/page
+      - [ ] No console errors in browser DevTools
+      - [ ] Network tab shows assets loading from Power Pages CDN
+
+      **Suggested follow-up workflows** (run in order for a complete site):
+
+      | Workflow ID | When to use                                          |
+      |-------------|------------------------------------------------------|
+      | SI (site-integrate) | Add Dataverse data — Web API, Server Logic, or Cloud Flows |
+      | SA (site-auth)      | Set up Entra ID auth and table permissions             |
+      | ST (site-test)      | Automated Playwright crawl + accessibility + permission audit |
+      | SE (site-seo)       | Add robots.txt, sitemap, meta tags, Open Graph, favicon |
+
+      Run: `site-integrate` → `site-auth` → `site-test` → `site-seo`

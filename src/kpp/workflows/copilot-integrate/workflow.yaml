@@ -1,0 +1,169 @@
+name: copilot-integrate
+description: Integrate a Copilot Studio agent into a Power Apps Code App
+agent: pp-developer
+module: kpp
+
+steps:
+  - name: verify-published-agent
+    description: Confirm the Copilot Studio agent is published and ready
+    action: |
+      The Copilot Studio agent MUST be published before integration.
+      An unpublished agent will return errors or empty responses.
+
+      Verify in Copilot Studio:
+      1. Open Copilot Studio → select your agent
+      2. Click Publish → confirm the status shows "Published"
+      3. Note the agent's environment — it must match the Code App environment
+
+      Also confirm the agent has at least one topic that handles a message/input,
+      and that the agent's authentication mode is set to "No authentication" or
+      "Authenticate with Power Platform" (not custom OAuth — that requires additional setup).
+
+      Record the agent display name — you will need it when discovering connections.
+
+  - name: discover-connection
+    description: Find the Copilot Studio connection ID
+    action: |
+      ```powershell
+      pac connection list
+      ```
+
+      Look for a connection with `microsoftcopilotstudio` in the API name column.
+      If no connection exists, create one:
+      1. Power Apps maker portal → Data → Connections → New connection
+      2. Search for "Copilot Studio" → select it → authenticate
+      3. Re-run `pac connection list` to get the new connection ID
+
+      Record the connection ID (GUID format) — needed in the next step.
+
+  - name: add-data-source
+    description: Add the Copilot Studio connector as a data source
+    action: |
+      Run from the Code App root directory:
+
+      ```bash
+      pac code add-data-source -a microsoftcopilotstudio -c {connection_id}
+      ```
+
+      Example:
+      ```bash
+      pac code add-data-source -a microsoftcopilotstudio -c a1b2c3d4-e5f6-7890-abcd-ef1234567890
+      ```
+
+      This generates typed service files in `src/generated/services/MicrosoftCopilotstudioService.ts`
+      (or similar). Inspect the generated file to confirm `ExecuteCopilotAsyncV2` is available
+      as a method — this is the only reliable synchronous endpoint.
+
+  - name: wire-execute-async-v2
+    description: Implement the ExecuteCopilotAsyncV2 call and parse the response
+    action: |
+      CRITICAL: Use `ExecuteCopilotAsyncV2` exclusively. Other endpoints
+      (`ExecuteCopilot`, `ExecuteCopilotAsync`) are unreliable or deprecated.
+
+      ```typescript
+      import { MicrosoftCopilotstudioService } from "../generated/services/MicrosoftCopilotstudioService";
+
+      const service = new MicrosoftCopilotstudioService(
+        connectorManager.getConnector("microsoftcopilotstudio")
+      );
+
+      // Send a message to the agent and await the response
+      async function sendMessage(userMessage: string): Promise<string> {
+        const result = await service.ExecuteCopilotAsyncV2({
+          // The bot schema name — find it in Copilot Studio > Settings > Advanced > Bot schema name
+          botIdentifier: "{bot_schema_name}",
+          botEnvironmentIdentifier: "{environment_id}",
+          userMessage,
+        });
+
+        // Response is a JSON array of activity objects — parse all text activities
+        const activities: Array<{ type: string; text?: string }> = JSON.parse(result);
+        const botReplies = activities
+          .filter((a) => a.type === "message" && a.text)
+          .map((a) => a.text!)
+          .join("\n");
+
+        return botReplies;
+      }
+      ```
+
+      The `botIdentifier` (schema name) is found in:
+      Copilot Studio → your agent → Settings → Advanced → Bot schema name
+      (format: `new_{uniquesuffix}` or similar, NOT the display name).
+
+      The `botEnvironmentIdentifier` is the environment ID (GUID), NOT the environment URL.
+      Find it in Power Platform admin center → Environments → select env → copy the ID from the URL.
+
+  - name: build-frontend
+    description: Build a chat or conversation UI for the agent
+    action: |
+      Implement a minimal chat UI in your Code App component:
+
+      ```tsx
+      import React, { useState } from "react";
+      import { useConnectorManager } from "@microsoft/power-apps";
+      import { MicrosoftCopilotstudioService } from "../generated/services/MicrosoftCopilotstudioService";
+
+      export function AgentChat() {
+        const connectorManager = useConnectorManager();
+        const [messages, setMessages] = useState<{ role: "user" | "bot"; text: string }[]>([]);
+        const [input, setInput] = useState("");
+        const [loading, setLoading] = useState(false);
+
+        async function handleSend() {
+          if (!input.trim()) return;
+          const userText = input.trim();
+          setInput("");
+          setMessages((prev) => [...prev, { role: "user", text: userText }]);
+          setLoading(true);
+
+          try {
+            const service = new MicrosoftCopilotstudioService(
+              connectorManager.getConnector("microsoftcopilotstudio")
+            );
+            const reply = await sendMessage(service, userText);
+            setMessages((prev) => [...prev, { role: "bot", text: reply }]);
+          } finally {
+            setLoading(false);
+          }
+        }
+
+        return (
+          <div className="chat-container">
+            <div className="messages">
+              {messages.map((m, i) => (
+                <div key={i} className={`message ${m.role}`}>{m.text}</div>
+              ))}
+              {loading && <div className="message bot">...</div>}
+            </div>
+            <input value={input} onChange={(e) => setInput(e.target.value)} />
+            <button onClick={handleSend} disabled={loading}>Send</button>
+          </div>
+        );
+      }
+      ```
+
+      Style with your app's existing CSS/Tailwind classes.
+      Keep the component simple — advanced conversation history and typing indicators can be added later.
+
+  - name: verify-roundtrip
+    description: Send a test message and verify the integration end to end
+    action: |
+      Build and push the app:
+
+      ```bash
+      npm run build && pac code push
+      ```
+
+      Open the app Play URL and send a test message:
+      1. Type a message that matches a known Copilot Studio topic trigger phrase
+      2. Confirm the agent responds with the expected reply text
+      3. Check browser console — no 401/403 errors (connection auth is working)
+      4. Verify in Copilot Studio analytics:
+         Copilot Studio → your agent → Analytics → Sessions
+         You should see the test session appear within a few minutes
+
+      If the response is empty or parsing fails:
+      - Log `result` from `ExecuteCopilotAsyncV2` raw to console
+      - Confirm the JSON array structure and adjust the filter condition
+      - Ensure the agent topic has an output node with a message response
