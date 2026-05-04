@@ -1,0 +1,99 @@
+code: raf
+name: "BMRAF: Rust Agentic Framework"
+header: "Rust Agentic Framework Module"
+subheader: "Build Event-Sourced, Self-Learning Agent Engines in Rust"
+default_selected: false
+module_version: 0.1.0
+
+# Variables from Core Config inserted:
+## user_name
+## communication_language
+## document_output_language
+## output_folder
+
+project_name:
+  prompt: "What is the name of your Rust agentic project?"
+  default: "{directory_name}"
+  result: "{value}"
+
+engine_name:
+  prompt: "What is the engine name? (used for binary, config, and DB naming)"
+  default: "pi-engine"
+  result: "{value}"
+
+db_name:
+  prompt: "What is the SQLite database name?"
+  default: "{engine_name}.db"
+  result: "{value}"
+
+server_port:
+  prompt: "What port should the engine run on?"
+  default: "3002"
+  result: "{value}"
+
+ai_provider:
+  prompt: "Which LLM provider will the engine use?"
+  default: "claude"
+  result: "{value}"
+  single-select:
+    - value: "claude"
+      label: "Claude (Anthropic) - Claude Code Max5 Pro, OAuth-based"
+    - value: "openai"
+      label: "OpenAI - GPT-4+, API key-based"
+    - value: "ollama"
+      label: "Ollama - Local models, no API key needed"
+    - value: "multi"
+      label: "Multi-provider - rig-core abstraction over multiple providers"
+
+rust_experience:
+  prompt:
+    - "What is your Rust development experience level?"
+    - "This affects how agents explain concepts in chat."
+  default: "intermediate"
+  result: "{value}"
+  single-select:
+    - value: "beginner"
+      label: "Beginner - New to Rust, explain ownership/lifetimes/traits clearly"
+    - value: "intermediate"
+      label: "Intermediate - Familiar with async/traits/generics, balance explanation with efficiency"
+    - value: "expert"
+      label: "Expert - Experienced Rustacean, be direct and technical"
+
+import_source:
+  prompt: "Path to existing SQLite DB to import from (leave empty for greenfield)"
+  default: ""
+  result: "{value}"
+
+dataverse_enabled:
+  prompt: "Enable Dataverse sync scaffolding?"
+  default: "false"
+  result: "{value}"
+  single-select:
+    - value: "true"
+      label: "Yes - Scaffold entity sync for hybrid deployment"
+    - value: "false"
+      label: "No - Standalone mode only"
+
+planning_artifacts:
+  prompt: "Where should planning artifacts be stored?\n(Architecture docs, schema designs, crew plans)"
+  default: "{output_folder}/planning-artifacts"
+  result: "{project-root}/{value}"
+
+implementation_artifacts:
+  prompt: "Where should implementation artifacts be stored?\n(Sprint status, story files, test reports)"
+  default: "{output_folder}/implementation-artifacts"
+  result: "{project-root}/{value}"
+
+sprint_artifacts:
+  inherit: "implementation_artifacts"
+
+project_knowledge:
+  prompt: "Where should project knowledge be stored?\n(Crate references, patterns, learnings)"
+  default: "docs"
+  result: "{project-root}/{value}"
+
+# Directories to create during installation
+directories:
+  - "{planning_artifacts}"
+  - "{implementation_artifacts}"
+  - "{project_knowledge}"
