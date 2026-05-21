@@ -1,0 +1,23 @@
+trigger,agent,description
+SC,raf-developer,"[SC] Scaffold new Rust agentic project (Cargo.toml, src/, config/, migrations/)"
+AG,raf-developer,[AG] Add new agent plugin (TOML config + trait impl + registration)
+SK,raf-developer,[SK] Add new skill plugin (TOML config + Skill trait impl)
+MG,raf-developer,[MG] Create and apply SQLite migration
+AP,raf-developer,[AP] Add pipeline template (TOML steps + agent routing)
+QD,raf-developer,[QD] Quick one-off implementation task
+EA,raf-architect,[EA] Design event store schema and materialized state tables
+TD,raf-architect,"[TD] Design Rust trait hierarchy (Agent, Crew, Skill, Tool)"
+ML,raf-architect,[ML] Design 3-layer memory architecture with FTS5
+RL,raf-architect,[RL] Design reinforcement feedback and pattern promotion pipeline
+CR,raf-analyst,[CR] Research and compare crates for a specific requirement
+EC,raf-analyst,"[EC] Audit current dependencies for updates, security, alternatives"
+SM,raf-analyst,"[SM] Map requirements to Rust types and database schema"
+VE,raf-qa,[VE] Validate event sourcing invariants and state rebuild
+VR,raf-qa,[VR] Validate reinforcement loop wiring end-to-end
+CT,raf-qa,[CT] Run full cargo test + clippy + validation suite
+PI,raf-orchestrator,[PI] Process improvement backlog and delegate to team
+PS,raf-orchestrator,[PS] Show project phase status and pending work
+SP,raf-orchestrator,[SP] Plan next sprint with task assignments
+SS,raf-scrum-master,[SS] Show current sprint status with phase alignment
+SP,raf-scrum-master,[SP] Plan next sprint with phase-aware task assignment
+RR,raf-scrum-master,[RR] Sprint retrospective
