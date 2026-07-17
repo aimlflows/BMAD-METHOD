@@ -58,3 +58,31 @@ agent:
 
     - trigger: PLAN or fuzzy match on plan-workflow
       description: "[PLAN] Plan Workflow: Design agent sequence for a goal"
+
+    # NETRA Phase 5B Slice 1 (2026-07-17) — agile ceremony hooks so
+    # kio_orchestrate() can drive Sprint/Story/HITL flow against the
+    # uniform standard (ADR-0022): every registered project runs its
+    # dev-work through Archon + these BMAD workflows.
+    - trigger: SPRINT-PLAN or fuzzy match on sprint planning
+      description: "[SPRINT-PLAN] Sprint Planning: Groom backlog + assemble sprint scope"
+      workflow: /bmad:bmm:workflows:sprint-planning
+
+    - trigger: STANDUP or fuzzy match on daily standup
+      description: "[STANDUP] Standup: Yesterday/Today/Blockers per active droid"
+      workflow: /bmad:bmm:workflows:standup
+
+    - trigger: GROOM or fuzzy match on backlog grooming
+      description: "[GROOM] Backlog Grooming: Refine + score + prioritize backlog items"
+      workflow: /bmad:bmm:workflows:backlog-grooming
+
+    - trigger: RETRO or fuzzy match on retrospective
+      description: "[RETRO] Retrospective: Reflect + capture learnings + seed next sprint"
+      workflow: /bmad:bmm:workflows:retrospective
+
+    - trigger: STORY or fuzzy match on create story
+      description: "[STORY] Create Story: Turn a backlog item into a droid-ready story"
+      workflow: /bmad:bmm:workflows:create-story
+
+    - trigger: ASSIGN or fuzzy match on assign droid
+      description: "[ASSIGN] Assign Droid: Route a story to a persona (kio-dev, kio-qa, …)"
+      workflow: /bmad:bmm:workflows:assign-droid    # new lightweight workflow (Slice 3)
