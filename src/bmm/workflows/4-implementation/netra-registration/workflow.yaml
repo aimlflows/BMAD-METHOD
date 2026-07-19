@@ -1,0 +1,35 @@
+# NETRA Self-Registration Migration Workflow — Slice 9 (2026-07-18)
+# Tier-aware (2026-07-19, per ADR-0023): branches on role=independent vs role=governed.
+name: "netra-registration"
+description: 'Audit + migrate a NETRA-governed project into full ADR-0022 compliance (tier-aware per ADR-0023). Use when the user says "register project X", "audit governance for X", or "migrate X to NETRA governance".'
+
+config_source: "{project-root}/_bmad/bmm/config.yaml"
+user_name: "{config_source}:user_name"
+communication_language: "{config_source}:communication_language"
+date: system-generated
+
+installed_path: "{project-root}/_bmad/bmm/workflows/4-implementation/netra-registration"
+template: false
+instructions: "{installed_path}/instructions.md"
+
+# This workflow is agent-orchestrated end-to-end. Kris kicks it off
+# from Archon UI or /chat; kio-orchestrator dispatches to specialist
+# personas per step.
+
+inputs:
+  project_id:
+    description: "Project name as opal.yaml knows it (netra, Kyros, opal, ProdInsights, SDLCSec, tui, terminalpref, Archon, bmad). Required."
+    required: true
+  scope:
+    description: "'audit-only' | 'audit-and-remediate'. Default: audit-only. Remediate needs Slice 4c git-fs to actually mutate opal.yaml + Archon rows."
+    required: false
+  autonomy:
+    description: "'hitl_review_required' (default) | 'hitl_review_optional' | 'autonomous'. HITL-required stops at each proposed change."
+    required: false
+
+outputs:
+  audit_report:      "Structured 6-invariant audit result per this project."
+  migration_plan:    "PR-shaped changes proposed to bring the project to compliance (opal.yaml patches, POST payloads, file moves)."
+  migrations_applied: "List of changes actually persisted (empty when scope='audit-only')."
+  verify_report:     "Post-migration audit (identical shape to audit_report)."
+  workflow_run_id:   "archon_workflow_runs id capturing the whole invocation."
